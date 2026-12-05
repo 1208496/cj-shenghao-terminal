@@ -78,7 +78,32 @@ function buildPresetState(preset, initKey) {
 
   let s = schemas.state.parse(completeInitialState(base, { startDate: '2026-11-20', startTime: '10:00' }));
 
-  if (preset === 'empty_bag') {
+  if (preset === 'rc59_legacy') {
+    // rc.59 旧档：模拟 rc.58 存档，没有 relations / rosterCategories / presentRelationIds
+    delete s.relations; delete s.rosterCategories; delete s.scene.presentRelationIds;
+  } else if (preset === 'rc59_gen') {
+    // rc.59 真实生成用：空因果档，客厅场景无人，留给模型自己建档。
+    s.scene.presentCharacterIds = [];
+    s.scene.location = '江城区·翠湖公寓客厅';
+    s.user.location = s.scene.location;
+  } else if (preset === 'rc59_dual') {
+    // rc.59 双档案：两位因果人物在场/离场 + 两档各一组自定义分类。
+    s.relations = {
+      rel_lin: { id: 'rel_lin', name: '林小满', gender: 'female', age: 12, relationshipLabel: '女儿', occupation: '市实验中学初一', addressing: '爸爸', recentGoal: '争取期中数学冲进年级前十', trackingState: 'RECORDED' },
+      rel_lu: { id: 'rel_lu', name: '陆星月', gender: 'female', age: 16, relationshipLabel: '堂妹', occupation: '省重点高二学生', addressing: '哥', trackingState: 'RECORDED' },
+      rel_chen: { id: 'rel_chen', name: '陈伯远', gender: 'male', age: 42, relationshipLabel: '生意伙伴', occupation: '宏远地产副总裁', addressing: '陆总', trackingState: 'RECORDED' },
+      rel_he: { id: 'rel_he', name: '何帆', gender: 'male', age: 31, relationshipLabel: '法务顾问', occupation: '明德律所高级律师', addressing: '陆先生', trackingState: 'RECORDED' },
+    };
+    s.scene.presentRelationIds = ['rel_lin'];
+    s.rosterCategories = {
+      women: [{ id: 'cat_w1', name: '心头偏爱', order: 0, memberIds: ['char_a', 'char_b'], createdAt: '2026-11-20' }],
+      relations: [
+        { id: 'cat_r1', name: '家人', order: 0, memberIds: ['rel_lin'], createdAt: '2026-11-20' },
+        { id: 'cat_r2', name: '生意伙伴', order: 1, memberIds: ['rel_chen'], createdAt: '2026-11-20' },
+      ],
+    };
+    s = schemas.state.parse(s);
+  } else if (preset === 'empty_bag') {
     // 20 万起步、未提现、空背包、星愿圣盘锁定、命运轮盘免费可用
     s.user.cashCents = 20000000;
     s.user.initialCashCents = 20000000;
@@ -238,7 +263,9 @@ function buildPresetState(preset, initKey) {
   }, { income: 0, expense: 0 });
   s.user.initialCashCents = s.user.cashCents - (ledgerTotals.income - ledgerTotals.expense);
 
-  return schemas.state.parse(s);
+  const parsed = schemas.state.parse(s);
+  if (preset === 'rc59_legacy') { delete parsed.relations; delete parsed.rosterCategories; delete parsed.scene.presentRelationIds; }
+  return parsed;
 }
 
 function makeChatLines({ charName, bookName, state, withSwipeFloor }) {
@@ -363,3 +390,6 @@ const result = {
 };
 if (args.out) fs.writeFileSync(path.resolve(String(args.out)), JSON.stringify(result, null, 2), 'utf8');
 console.log(JSON.stringify(result, null, 2));
+
+
+

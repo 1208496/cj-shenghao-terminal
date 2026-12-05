@@ -114,7 +114,15 @@ $remaining  = if ($null -ne $p.usedPercent) { 100 - [int]$p.usedPercent } else {
 $windowDays = if ($p.windowDurationMins) { [Math]::Round($p.windowDurationMins / 1440, 2) } else { $null }
 
 # 兜底判定：服务端 usedPercent 取整到百位，与实际剩余存在误差
-$fallbackLikely = ($null -ne $p.usedPercent) -and ([int]$p.usedPercent -ge 95) -and ($res.ordinaryUsageAllowed -eq $true)
+# 2026-12-03 修正：原先只判 primary。Team 下 primary 是 5 小时窗、secondary 才是 7 天窗，
+# 周窗烧到 95% 而 5h 窗刚重置为 0% 时会漏报，故两窗都判。
+$primaryHot   = ($null -ne $p.usedPercent) -and ([int]$p.usedPercent -ge 95)
+$secondaryHot = ($s -and $null -ne $s.usedPercent -and [int]$s.usedPercent -ge 95)
+$fallbackLikely = ($primaryHot -or $secondaryHot) -and ($res.ordinaryUsageAllowed -eq $true)
+$fallbackWindow = if ($primaryHot) { 'primary' } elseif ($secondaryHot) { 'secondary' } else { $null }
+
+# 窗口标签按实际时长判断，不按套餐名硬编码
+$primaryLabel = if ($windowDays -and $windowDays -lt 1) { '5小时窗口' } else { '周窗口' }
 
 $snapshot = [ordered]@{
     queried_at_local     = $now.ToString('yyyy-MM-dd HH:mm:ss')
@@ -143,7 +151,8 @@ $snapshot = [ordered]@{
     rate_limit_reached_type = $rl.rateLimitReachedType
     spend_control_reached   = $rl.spendControlReached
     fallback_likely         = $fallbackLikely
-    note = 'usedPercent 由服务端取整；桌面端可能显示更细的剩余值。fallback_likely 表示主额度近耗尽但仍允许调用，实际档位可能已降级。'
+    fallback_window         = $fallbackWindow
+    note = 'usedPercent 由服务端取整；桌面端可能显示更细的剩余值。fallback_likely 表示主窗口或次窗口已用 ≥95% 但仍允许调用，实际档位可能已降级。'
 }
 
 if ($Json) {
@@ -155,10 +164,21 @@ $snapshot | ConvertTo-Json -Depth 8
 
 Write-Host ''
 Write-Host "账号      : $($snapshot.account) ($($snapshot.account_type))  计划: $($snapshot.plan_type)"
-Write-Host "周窗口    : 已用 $($snapshot.window.used_percent)%  剩余约 $($snapshot.window.remaining_percent)%  ($($snapshot.window.window_days) 天)"
+$primaryDaysText = if ($snapshot.window.window_days) { "$($snapshot.window.window_days) 天" } else { '时长未知' }
+Write-Host "$primaryLabel : 已用 $($snapshot.window.used_percent)%  剩余约 $($snapshot.window.remaining_percent)%  ($primaryDaysText)"
 Write-Host "重置时间  : $($snapshot.window.resets_at_local)  距现在 $($snapshot.window.hours_until_reset) 小时"
+
+if ($snapshot.secondary_window) {
+    $sd = $snapshot.secondary_window.window_days
+    $sLabel = if ($sd -and $sd -lt 1) { '次窗口(5小时)' } else { "次窗口($sd 天)" }
+    $sUsed = $snapshot.secondary_window.used_percent
+    $sRemain = if ($null -ne $sUsed) { 100 - [int]$sUsed } else { $null }
+    Write-Host "$sLabel : 已用 $sUsed%  剩余约 $sRemain%  重置 $($snapshot.secondary_window.resets_at_local)"
+}
+
 Write-Host "兜底态    : $($snapshot.fallback_likely)  (ordinaryUsageAllowed=$($snapshot.ordinary_usage_allowed))"
 
 if ($fallbackLikely) {
-    Write-Warning '主额度接近耗尽，当前仍允许调用说明可能已走兜底通道；此时不宜派正式重活，等重置后再做。'
+    $which = if ($fallbackWindow -eq 'secondary') { '周窗口(次窗口)' } else { $primaryLabel }
+    Write-Warning "$which 已用 ≥95%，当前仍允许调用说明可能已走兜底通道；此时不宜派正式重活，等重置后再做。"
 }

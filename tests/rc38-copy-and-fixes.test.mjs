@@ -136,7 +136,9 @@ test('rc.38 内容层：常驻条目收窄（rc.45 起 archive 并入 continuity
 
 test('rc.38 协议：ID 限 ASCII、穿搭九项、去掉中文占位示例', () => {
   const proto = fs.readFileSync('src/content/protocol.txt', 'utf8');
-  assert.ok(proto.includes('仅限英文小写字母、数字与下划线'));
+  // rc.59：协议第 3 行按方案 §6.1 逐字重写，ASCII 键名约束仍在（char_ / rel_ 两档）。
+  assert.ok(proto.includes('char_开头的稳定ASCII键名'));
+  assert.ok(proto.includes('rel_开头的稳定ASCII键名'));
   assert.ok(proto.includes('makeup/accessories'));
   assert.ok(!proto.includes('char_在场ID'));
   assert.ok(!proto.includes('雪松盆景'));

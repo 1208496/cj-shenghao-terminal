@@ -1347,3 +1347,412 @@ body.is-folded-bar #app{height:100%!important;overflow:hidden!important}
   padding:6px 9px;
   line-height:1.45;
 }
+
+/* rc.59：名册页把原型里的 --ui-* 变量映射到卡内既有主题变量. */
+:root{--ui-surface:var(--paper);--ui-card:var(--paper);--ui-card2:var(--paper2);--ui-soft:var(--paper2);--ui-ink:var(--ink);--ui-sub:var(--muted);--ui-faint:var(--muted);--ui-line:var(--line);--ui-accent:var(--accent);--ui-accent-text:#ffffff;--ui-strong:var(--accent);--ui-danger:#a95a5a}
+/* rc.59 名册页样式：由 .work/rc59-extract-css.mjs 从 RC59总方案/03_原型/rc59-proto-roster.html 逐值抽取，请勿手改。 */
+.avatar.is-relation {
+  background: var(--ui-soft);
+  color: var(--ui-strong);
+  border: 1px solid var(--ui-line);
+}
+.roster-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ui-card2);
+  border: 1px solid var(--ui-line);
+  margin-bottom: 10px;
+}
+.roster-seg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ui-sub);
+  font-size: calc(13px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  transition: background 0.16s, color 0.16s, border-color 0.16s, box-shadow 0.16s;
+}
+.roster-seg-btn.active {
+  background: var(--ui-card);
+  border-color: var(--ui-line);
+  color: var(--ui-ink);
+  font-weight: 800;
+  box-shadow: 0 2px 8px var(--ui-shadow);
+}
+.roster-seg-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-soft);
+  color: var(--ui-sub);
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.roster-seg-btn.active .roster-seg-count {
+  background: var(--ui-accent);
+  color: var(--ui-accent-text);
+}
+.roster-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 2px 6px;
+  min-height: 28px;
+}
+.roster-bar-meta {
+  font-size: calc(11.5px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  color: var(--ui-sub);
+  white-space: nowrap;
+}
+.roster-bar-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.roster-sub {
+  margin: 0 2px 10px;
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  color: var(--ui-faint);
+  line-height: 1.5;
+}
+.roster-group {
+  margin-bottom: 12px;
+}
+.roster-group:last-child {
+  margin-bottom: 0;
+}
+.roster-group-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 12px;
+  background: var(--ui-card2);
+  border: 1px solid var(--ui-line);
+  margin-bottom: 8px;
+}
+.roster-group.is-collapsed .roster-group-hd {
+  margin-bottom: 0;
+}
+.roster-group.is-uncat .roster-group-hd {
+  background: transparent;
+  border-style: dashed;
+}
+.roster-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-ink);
+  text-align: left;
+}
+.roster-group-caret {
+  font-size: 12px;
+  line-height: 1;
+  color: var(--ui-sub);
+  transition: transform 0.16s ease;
+  flex-shrink: 0;
+}
+.roster-group.is-collapsed .roster-group-caret {
+  transform: rotate(-90deg);
+}
+.roster-group-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ui-accent);
+  flex-shrink: 0;
+}
+.roster-group.is-uncat .roster-group-dot {
+  background: transparent;
+  border: 1.5px solid var(--ui-faint);
+}
+.roster-group-name {
+  font-size: calc(12.5px * var(--cj-font-scale, 1));
+  font-weight: 800;
+  color: var(--ui-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 19px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
+  color: var(--ui-sub);
+  font-size: calc(10px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.roster-group-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.roster-group-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-card);
+  color: var(--ui-sub);
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.roster-group-btn:hover {
+  border-color: var(--ui-accent);
+  color: var(--ui-ink);
+}
+.roster-group-body {
+  display: block;
+}
+.roster-group.is-collapsed .roster-group-body {
+  display: none;
+}
+.roster-group-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--ui-line);
+  background: transparent;
+  color: var(--ui-sub);
+  font-size: calc(11px * var(--cj-font-scale, 1));
+}
+.roster-card {
+  margin-bottom: 0;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.expand:hover .roster-card {
+  border-color: var(--ui-accent);
+}
+.expand:active .roster-card {
+  transform: scale(0.992);
+}
+.roster-card-tail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  text-align: right;
+}
+.roster-rel-goal {
+  margin-top: 4px;
+  font-size: calc(11px * var(--cj-font-scale, 1));
+  color: var(--ui-strong);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-rel-arrow {
+  font-size: 16px;
+  color: var(--ui-faint);
+  line-height: 1;
+  padding-left: 2px;
+}
+.roster-cat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-card2);
+  color: var(--ui-strong);
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+}
+.roster-cat-pill:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-soft);
+}
+.roster-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.roster-detail-card {
+  margin-bottom: 10px;
+}
+.roster-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.roster-detail-section {
+  margin-bottom: 10px;
+}
+.roster-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.roster-err {
+  margin-top: 6px;
+  font-size: calc(11px * var(--cj-font-scale, 1));
+  color: var(--ui-danger);
+  font-weight: 700;
+}
+.roster-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.roster-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  font-size: calc(12px * var(--cj-font-scale, 1));
+  font-weight: 700;
+  text-align: left;
+}
+.roster-menu-item:hover {
+  border-color: var(--ui-accent);
+  background: var(--ui-soft);
+}
+.roster-menu-item.danger {
+  color: var(--ui-danger);
+}
+.roster-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.roster-member-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-card);
+  cursor: pointer;
+}
+.roster-member-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ui-accent);
+  flex-shrink: 0;
+}
+.roster-member-main {
+  flex: 1;
+  min-width: 0;
+}
+.roster-member-main b {
+  display: block;
+  font-size: calc(12px * var(--cj-font-scale, 1));
+  line-height: 1.3;
+}
+.roster-member-main small {
+  display: block;
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  color: var(--ui-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-member-cur {
+  font-size: calc(10px * var(--cj-font-scale, 1));
+  color: var(--ui-sub);
+  background: var(--ui-card2);
+  border: 1px solid var(--ui-line);
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.roster-manage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+.roster-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-card);
+}
+.roster-manage-info {
+  min-width: 0;
+  flex: 1;
+}
+.roster-manage-info b {
+  display: block;
+  font-size: calc(12px * var(--cj-font-scale, 1));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-manage-info small {
+  font-size: calc(10.5px * var(--cj-font-scale, 1));
+  color: var(--ui-sub);
+}
+.roster-manage-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+

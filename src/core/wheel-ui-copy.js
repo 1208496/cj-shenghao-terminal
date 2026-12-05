@@ -1,5 +1,6 @@
 // 由 scripts/gen-rc37-copy.mjs 从 AGY_PLAN_rc37_packs.md 的 H 节逐字生成，请勿手改。
 // 改文案 = 改那份方案，再重跑 gen-rc37-copy.mjs。
+import {RC59_COPY} from './rc59-copy.generated.js';
 export const WHEEL_COPY = {
   "nav": {
     "scene": "此刻",
@@ -1146,6 +1147,9 @@ export const WHEEL_COPY = {
     "errHip": "臀围需在 40–200 CM 之间（可留空）。"
   }
 };
+
+// rc.59：双档案（她们 / 因果）与自定义分类文案，逐字取自方案第 8 节。
+Object.assign(WHEEL_COPY, RC59_COPY);
 
 // 占位符替换：只替换 {key}，找不到的键原样保留，方便测试抓出漏填。
 export function fill(template, vars = {}) {

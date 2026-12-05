@@ -179,9 +179,10 @@ test('rc.36 轮盘页：独立全屏模板、协议常量、无右浮动裁切',
   assert(host.includes("closeWheel('CHAT_CHANGED')"));
 });
 
-test('rc.36 五页导航：顺序固定为 此刻/她们/我的/财富/轮盘，我的页不再塞财富与背包', () => {
+test('rc.36 五页导航：顺序固定为 此刻/名册/我的/财富/轮盘，我的页不再塞财富与背包', () => {
   const app = fs.readFileSync('src/ui/app.js', 'utf8');
-  const nav = "['scene','⌂',WHEEL_COPY.nav.scene],['women','♡',WHEEL_COPY.nav.women],['mine','▣',WHEEL_COPY.nav.mine],['wealth','◈',WHEEL_COPY.nav.wealth],['wheel','✦',WHEEL_COPY.nav.wheel]";
+  // rc.59 §7.1：第 2 个 Tab 由「她们」升格为「名册」，页内再用分段切换「她们 / 因果」。
+  const nav = "['scene','⌂',WHEEL_COPY.nav.scene],['women','♡',WHEEL_COPY.roster.navRoster],['mine','▣',WHEEL_COPY.nav.mine],['wealth','◈',WHEEL_COPY.nav.wealth],['wheel','✦',WHEEL_COPY.nav.wheel]";
   assert(app.includes(nav), '导航顺序必须严格固定');
   assert(app.includes("tab==='wealth'?wealthScreen():tab==='wheel'?wheelScreen()"));
   const screens = fs.readFileSync('src/ui/screens.js', 'utf8');

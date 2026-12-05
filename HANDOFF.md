@@ -15,24 +15,24 @@
 
 ---
 
-## 0. 当前状态（2026-11-27 更新；rc.57 已正式发行，工作树含 rc.58 玩家反馈修复）
+## 0. 当前状态（2026-11-27 更新；**rc.58 已正式发行**）
 
 | 项 | 值 |
 |---|---|
-| 源码版本 | **`2.0.0-rc.57`（正式发行版）** / `cardContractRevision 33` |
-| 工作树 | **有未提交的 rc.58 修复**（4 处源码 + 2 个测试文件，版本号仍 rc.57），HEAD=`1b4758b`，已在 origin/release |
-| 线上更新指针 | **`1b4758b` / rc.57**（2026-11-24 04:5x 已切并回读一致）；回滚点 `e5c00bf` / rc.56 |
+| 源码版本 | **`2.0.0-rc.58`（正式发行版）** / `cardContractRevision 34` |
+| 工作树 | HEAD=`d79c9d8`（源码提交 `72e97cc`）已在 origin/release；发版后的发行记录（本文件 + 两份真实生成报告）尚未提交 |
+| 线上更新指针 | **`72e97cc` / rc.58**（2026-11-27 21:0x 切换并回读一致，两域名 CDN 的 `terminal.js` sha256 与本地一致）；回滚点 `1b4758b` / rc.57；紧急开关仍 `""` |
 | 玩家发行状态 | **已发行**（2026-11-24，YG 明确指示「确认为已向玩家发行、已为正式版本」）—— 自此改字段须考虑旧存档兼容，见 `AGENTS.md` §2.3 |
-| 单测 | `npm test` **563 / 563**（rc.58 新增 7 条：profile-persist-guards 5 + rc58-wish-prize-context 2） |
-| 构建 | `npm run build` → **BUILD_OK** + `npm run check` → **CHECK_OK**（fallbackRef 已抬到 `34a4b48`） |
-| 整卡（双版本） | **电脑版**＝`dist/2.0.0-rc.57/神豪终端-rc57-电脑版.png`（3.40 MB，热更新，指针 `1b4758b`）｜**手机版**＝`dist/2.0.0-rc.57-checkpoint/神豪终端-rc57-手机版.png`（9.84 MB，内联）。卡面源图 `assets/card-face-rc56.png` |
+| 单测 | `npm test` **580 / 580**（rc.58 新增 24 条：profile-persist 5 + wish-prize-context 2 + character-edit 11 + wish-prize 6） |
+| 构建 | `npm run build` → **BUILD_OK** + `npm run check` → **CHECK_OK**（fallbackRef 已由发布脚本抬到 `72e97cc`） |
+| 整卡（双版本） | **电脑版**＝`dist/2.0.0-rc.58/神豪终端-rc58-电脑版.png`（3.52 MB，热更新，指针 `72e97cc`）｜**手机版**＝`dist/2.0.0-rc.58-checkpoint/神豪终端-rc58-手机版.png`（10.34 MB，内联）。卡面源图 `assets/card-face-rc56.png`；PNG 不入库，请自行备份 |
 | 零 API | RC53+53b 四条 `rc53.*` ✔；**rc54 私域三装置 7/7 ✔（76 断言，`apiCalls: 0`，连跑两遍同结果）**（`.work/noapi/suite-result-1795439871427.json`）；rc50.toylink-stack-color / scroll-keep 仍待重校 |
 
-### 0.9995 rc.58 玩家反馈四条（2026-11-27，**已修 2 条，2 条待方案**）
+### 0.9995 rc.58 玩家反馈四条（2026-11-27，**四条全部落地并已发版**）
 
 - 报告：**`reports/rc58-玩家反馈四条诊断与修复-20261127.md`**（逐条文件:行）。**未提交 Git、未升版本号、未重建整卡。**
 - **已修**：① 女性档案被重置 —— `settleNative` 新增空串保护（`occupation/recentGoal/longTermDream/hiddenScar/knownFacts/relationshipNotes/addressing` 空串不覆盖非空旧值，新内容照采）；② 整对象提交把子对象兄弟姐妹清零 —— `acceptFields` 增 `mergeNested`，角色三处调用点开启；③ 「25 岁的高二学生」根因是 `newCharacter` 把非法 `age` 删成骨架默认 25，改为钳到 `[18,80]`；④ 玩法券注入改口径 —— `mustDepictUsedItems` 由 `hint`（悬念旁白，w53 就是「说吧，你想要什么」）改为 `summary`。
-- **方案已到**：`reports/rc58-A-B方案-4A-20261127.md`（4A `gemini-4-argon-medium`，`conversation_id 1371897d-94ca-4c7c-bdbb-466182b75181`，579.8 s，日志 `cli-20261127_192020.log`，提示词 `.work/agy-prompt-rc58-feedback-design-20261127.md`）。**A 批代码完成（2026-11-27 20:3x）**：清单 `.work/checklist-rc58-A.md`（25 条，24 MATCH + 3 处收窄经 YG「A」批准）、自检 `.work/selfcheck-rc58-A.md`（**9/9 PASS**，零 API 截图 `.work/shots/rc58-A/`）、diff `.work/diff-rc58-A.patch`。已落：`PLAYER_EDIT_CHARACTER` 编辑通道 + 九大档案联动、`profileEdit` 文案 58 键、人物详情两处入口、编辑弹窗、A 样式块、`protocol.txt` 第 3/7 行、`expandContact` 提示词与年龄收敛、旧档 25 岁学生自愈（带教职工闸）、`AGE_BAND_RULES` 8 档。**B 批代码完成**：清单 `.work/checklist-rc58-B.md`（16 条全 MATCH）、自检 `.work/selfcheck-rc58-B.md`（9/9 PASS）、diff `.work/diff-rc58-AB.patch`；已落 w53 许愿契约（`wishKind/wishText` 状态字段、ASSET 当场入账 TOP 档、ROMANCE 拉场抬情欲、撤销按快照回退、`activeTerminalWish` 注入、`ASSET_GRANT` 同名幂等、旧档空放 w53 退回 READY）、许愿台 UI、协议 16.1 与 state-context、四方向引导词。`npm test` **580/580**；`build --checkpoint` **BUILD_OK**；整卡重打装入 8001，A/B 零 API 截图各 3 张后清场。**真实生成 1 轮（2026-11-27 21:3x，`gpt-4-turbo`，只发一次）**：愿望进上下文、脚本当场入账 1 件 ¥2800 万房产、模型当轮兑现完毕（未停在「说吧你想要什么」）、现金未变、生成后撤销窗口关闭；模型照发了同名 `ASSET_GRANT` 被幂等护栏挡住（无第二件）。报告 `reports/rc58-真实生成-许愿兑现-20261127.md`。**追加两轮**（ROMANCE 拉场+情欲 65 成立；CUSTOM 当轮兑现成立；新人物 17 岁被收敛到 18，第 3 轮「没落库」实为模型 `"op":"op":` 坏 JSON 导致整块被弃，修语法后原 patch 回放全部落地）；POWER 方向成立（脚本零副作用、模型自发 1 件产业 `ASSET_GRANT`、现金与在场不变）；三主题渲染正常。四轮真实生成全部通过。`reports/rc58-真实生成-补充两轮与三主题-20261127.md`，证据 `.work/live-rc58/`。**未提交 Git、未升版本号、未发版**。
+- **方案已到**：`reports/rc58-A-B方案-4A-20261127.md`（4A `gemini-4-argon-medium`，`conversation_id 1371897d-94ca-4c7c-bdbb-466182b75181`，579.8 s，日志 `cli-20261127_192020.log`，提示词 `.work/agy-prompt-rc58-feedback-design-20261127.md`）。**A 批代码完成（2026-11-27 20:3x）**：清单 `.work/checklist-rc58-A.md`（25 条，24 MATCH + 3 处收窄经 YG「A」批准）、自检 `.work/selfcheck-rc58-A.md`（**9/9 PASS**，零 API 截图 `.work/shots/rc58-A/`）、diff `.work/diff-rc58-A.patch`。已落：`PLAYER_EDIT_CHARACTER` 编辑通道 + 九大档案联动、`profileEdit` 文案 58 键、人物详情两处入口、编辑弹窗、A 样式块、`protocol.txt` 第 3/7 行、`expandContact` 提示词与年龄收敛、旧档 25 岁学生自愈（带教职工闸）、`AGE_BAND_RULES` 8 档。**B 批代码完成**：清单 `.work/checklist-rc58-B.md`（16 条全 MATCH）、自检 `.work/selfcheck-rc58-B.md`（9/9 PASS）、diff `.work/diff-rc58-AB.patch`；已落 w53 许愿契约（`wishKind/wishText` 状态字段、ASSET 当场入账 TOP 档、ROMANCE 拉场抬情欲、撤销按快照回退、`activeTerminalWish` 注入、`ASSET_GRANT` 同名幂等、旧档空放 w53 退回 READY）、许愿台 UI、协议 16.1 与 state-context、四方向引导词。`npm test` **580/580**；`build --checkpoint` **BUILD_OK**；整卡重打装入 8001，A/B 零 API 截图各 3 张后清场。**真实生成 1 轮（2026-11-27 21:3x，`gpt-4-turbo`，只发一次）**：愿望进上下文、脚本当场入账 1 件 ¥2800 万房产、模型当轮兑现完毕（未停在「说吧你想要什么」）、现金未变、生成后撤销窗口关闭；模型照发了同名 `ASSET_GRANT` 被幂等护栏挡住（无第二件）。报告 `reports/rc58-真实生成-许愿兑现-20261127.md`。**追加两轮**（ROMANCE 拉场+情欲 65 成立；CUSTOM 当轮兑现成立；新人物 17 岁被收敛到 18，第 3 轮「没落库」实为模型 `"op":"op":` 坏 JSON 导致整块被弃，修语法后原 patch 回放全部落地）；POWER 方向成立（脚本零副作用、模型自发 1 件产业 `ASSET_GRANT`、现金与在场不变）；三主题渲染正常。四轮真实生成全部通过。**已发版（2026-11-27 21:0x）**：`npm test` 580/580 → 源码提交 `72e97cc` → `build` BUILD_OK → `check` CHECK_OK → 指针 `72e97cc` 并回读一致、紧急开关仍空 → 两域名 CDN `release.json` v2.0.0-rc.58、`terminal.js` sha256 与本地逐字节一致；双版本整卡已产出。 **更新通知（原文）**：更新RC58，人物资料现在能自己改了，终端最终愿望也真的会兑现，年龄职业不再被写乱，旧存档里被空放的愿望券会自动退回。注：此次更新涉及世界书与协议文本，需要重新导卡`reports/rc58-真实生成-补充两轮与三主题-20261127.md`，证据 `.work/live-rc58/`。**未提交 Git、未升版本号、未发版**。
 - **不做**：18 岁下限不下探（可给 18 岁的高三/复读/大一写法）。
 
 ### 0.999 agy 环境（2026-11-24）：4C 上线、额度并为两桶（Gemini / Claude+GPT）、agy 内不用 GPT（只走 codex）。细节见全局 `~/.dsh/AGENTS.md` §9–§10 与项目 `AGENTS.md` §9。
@@ -115,7 +115,6 @@
 - 调用：`codex exec -m gpt-6.2-sol`（reasoning high、`-s read-only`、session `01a208ca-4f21-7462-9bb4-2e325148b493`、183k tokens）。提示词 `.work/codex-prompt-rc53d-bugreview-20261123.md`、原始输出 `.work/codex-review-rc53d-bug-20261123.md`、**核实报告 `reports/rc54-codex审查最新整卡BUG-20261123.md`（派工以此为准）**。
 - **14 条的行号与源码片段全部对得上**（我逐条 read 核过）：2 P0（B-02 切聊覆写同号楼层、B-08 商城第 201 次购买**永久锁死**——我由 P1 升 P0，历史无截断、不可自愈）；6 P1（B-03 票券被旧日程释放、B-04 新人物 id≠路径键、B-05 免费包继承旧计数、B-06 整对象清 choker/imprints、B-07 同句多资产去重、B-09 切聊注入串聊天）；5 P2（B-10 换款预览分叉、B-11 fillInput 无效、B-12 双香水撤销、B-13 TOY iframe 残留）；1 P3（B-14）。
 - **三处修正**：① B-01「无证据扣款」是 `engine.js:1631` 注释明文的 rc.25「保证零漏单」有意兜底，属经济口径，**不派工，待 YG 选 A 保持/B 仅缺证据时兜底/C 删兜底**（我倾向 B）；② B-14 只有 `style.css:732`（.phone）与 `737`（类嵌自身）真失效，741/744 等「注释 + 后代选择器」是正常命中，不能当 bug 改；③ B-09 与已知「TOY 停止后注入不同步」同根因，应合并一次修。
-- **未验证**：codex 侧 `pwsh` 子进程被系统拒绝（`CreateProcessAsUserW failed: 5`），它靠 MCP `node_repl` 读码 + 内存探针，**`npm test` 未跑**，501/501 是旧值；探针复现我未重放，只核源码路径；需真机验证的 6 条全未跑。**本轮一行源码未改。**
 
 ### 0.6 RC52 详情（2026-11-23 03:35–04:15，方案 4N，详见 `RC52总方案/`）
 
@@ -235,6 +234,7 @@
 - **规则已大改**：`~/.dsh/AGENTS.md` 210 → 81 行（§2 闸门扩到 codex 与 `subagent_antigravity`；§3 探针只剩 4A；§10 放额度与硬排除）；项目 `AGENTS.md` 选型表同步。条文不在此复述，直接读两份 AGENTS。
 - **模型分工修正依据**：`E:\AGY_ARCHIVE\MODEL_TEST\rc46-双模型能力对照测试报告-20261119.md`——4N 在技术文档语境直接写器官词，只有创作输出语境才收紧成代称。
 
-
-
+### 0.9999 rc.59 双档案（2026-12-05；阶段一已施工，8001 真机零 API 4/4 PASS）
+- 需求与定名：非性关系档案「因果」（男性 + 18 岁以下，重要人物门槛同「她们」）+ 两档玩家自定义分类折叠栏；女性跨 18 岁由「因果」晋升进「她们」。定名 YG 拍板：现档「她们」、新档「因果」，底栏第 2 Tab 用「名册」。方案 `reports/rc59-双档案方案-4N-20261205.md`（v2，627 行）：顶层 `state.relations` 物理隔离、`state.rosterCategories` 不投影进 `_context`、晋升初值 affection 45 / corruption 0 / 奖池归零、`schemaVersion` 仍 3。留痕 4N `gemini-4-neon-medium`，`conversation_id 892fd1ec-5005-4380-94cc-72eba93749af`。
+- **阶段一已施工**：schema / 引擎（relations、六条分类操作、晋升、迁移）/ 结算分流与改道 / 投影隔离 / 协议与提示词逐字替换 / 文案模块 / 名册双档 + 分类折叠 + 因果详情 + 场景双分区 + 开局「初始因果」+ 晋升横幅。`npm test` **587/587**（新增 `tests/rc59-dual-archive.test.mjs` 7 条）、`build --checkpoint` **BUILD_OK**；清单 `.work/checklist-rc59-dual-archive.md`、自检 `.work/selfcheck-rc59-dual-archive.md`（**第 6 项 FAIL**）、diff `.work/diff-rc59-dual-archive.patch`、渲染快照 `.work/shots/rc59/`。**8001 真机零 API 7/7 PASS（`apiCalls: 0`，37 断言）**：报告 `.work/rc59-ego-test-report.md`、脚本 `.work/rc59-ego-test.mjs`、截图 `.work/shots/rc59/ego/`；按报告 §5 修了顶栏标题、因果详情底栏隐藏、关系标签配色与重复标题。**已补**：生日跨年自动长岁（幂等键 `rel_bday:<rid>:<year>`，17→18 当轮晋升，单测 2 条）、rc.58 旧档真机迁移、香槟暖金/深曜雾紫两套主题、1280 宽屏（截图 `.work/shots/rc59/ego/09-12`）。**未做**：清单逐行号回填、发版链路。改了两条旧断言（rc38 协议句=YG 已批；rc36 导航「她们→名册」=方案 §7.1）。
 

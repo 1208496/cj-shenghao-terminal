@@ -1,4 +1,4 @@
-import {clone,settleEvents,applyOperation,poolParts,withdrawalQuote,projection,requireRule,computeCycle,seedAnatomy,seedOutfit,abilityBonus,effectiveProwess,evolvePrivateState,ASSET_VALUATION_BOUNDS,sanitizeInventoryAndUnlocks,syncChokerAccessory,syncImprintText,reconcileCharacterAge} from '../core/engine.js';
+import {clone,settleEvents,applyOperation,poolParts,withdrawalQuote,projection,requireRule,computeCycle,seedAnatomy,seedOutfit,abilityBonus,effectiveProwess,evolvePrivateState,ASSET_VALUATION_BOUNDS,sanitizeInventoryAndUnlocks,syncChokerAccessory,syncImprintText,reconcileCharacterAge,relationRecord,promoteRelation} from '../core/engine.js';
 
 export function withoutUpdates(source){return String(source).replace(/<(think_nya|think|analysis)>[\s\S]*?<\/\1>/gi,'').replace(/<UpdateVariable>[\s\S]*?<\/UpdateVariable>/gi,'').replace(/<StatusPlaceHolderImpl\s*\/>/gi,'').trim();}
 export function refreshContext(s){s._context=JSON.stringify({...projection(s),world:s.world,calendar:s.calendar});return s;}
@@ -52,7 +52,7 @@ export function settleNative(before,candidate,anchor,source,schemas,auditInput){
   const positiveRounds=new Set();
   for(const e of queue)if(e&&['BEHAVIOR','SIGNIFICANT_BEHAVIOR_SCORE'].includes(e.type)&&(Number(e.score)>=60||e.mode==='INTIMATE')&&typeof e.personRef==='string')positiveRounds.add(e.personRef);
   // These fields are written only by deterministic settlement or a confirmed player operation.
-  for(const k of ['schemaVersion','finance','rewardEvents','withdrawals','recoveries','operationHistory','notifications','facts','hiddenTemporary','identityMap','wheel','inventory'])s[k]=clone(before[k]);
+  for(const k of ['schemaVersion','finance','rewardEvents','withdrawals','recoveries','operationHistory','notifications','facts','hiddenTemporary','identityMap','wheel','inventory','rosterCategories'])s[k]=clone(before[k]);
   s.meta=clone(before.meta);s.meta.branchKey=anchor.branchKey;
   for(const k of ['user','world','scene','calendar'])s[k]=acceptFields(s[k],before[k],schemas.state.shape[k],k,diagnostics);
   if(!s.characters||typeof s.characters!=='object'||Array.isArray(s.characters)){s.characters=clone(before.characters);diagnostics.push({field:'characters',code:'INVALID_FIELD'});}
@@ -95,6 +95,18 @@ export function settleNative(before,candidate,anchor,source,schemas,auditInput){
     proposed.corruption=prior.corruption??0;
     s.characters[cid]=acceptFields(proposed,prior,schemas.character,'characters.'+cid,diagnostics,true);
   }
+  // rc.59 B 轮第 2 层：模型绕过 prepareModelCommand 直接提交新 characters 时，这里再兜一次。
+  const absorbed=[];
+  for(const [cid,value] of Object.entries(s.characters)){
+    if(before.characters[cid]||!value||typeof value!=='object'||Array.isArray(value))continue;
+    const hit=matchPromotableRelation(cid,value,before);
+    if(!hit)continue;
+    delete s.characters[cid];
+    const rid=hit.relation.id;
+    s.relations[rid]=relationRecord({...s.relations[rid],...absorbFields(value),age:hit.age,id:rid});
+    absorbed.push({cid,rid});
+    diagnostics.push({person:rid,code:'ABSORBED_ADD_TO_PROMOTION'});
+  }
   for(const [cid,value] of Object.entries(s.characters)){
     if(before.characters[cid])continue;
     if(!value||typeof value!=='object'||Array.isArray(value)){delete s.characters[cid];diagnostics.push({person:cid,field:'characters.'+cid,code:'INVALID_FIELD'});continue;}
@@ -108,6 +120,54 @@ export function settleNative(before,candidate,anchor,source,schemas,auditInput){
     Object.assign(s.characters[cid],{profileFixed:null,profileLocked:false,trackingState:'RECORDED',avatarRef:null,portraitRef:null});
     const matched=s.scene.temporaryActors.find(t=>t.name===c.name);
     if(matched)s.identityMap[matched.tempId]=cid;
+  }
+  // rc.59：因果档案（男性全年龄 / 18 岁以下）走独立容器，绝不与 characters 混写；分类容器脚本独占。
+  if(!s.relations||typeof s.relations!=='object'||Array.isArray(s.relations))s.relations=clone(before.relations||{});
+  s.rosterCategories=clone(before.rosterCategories||{women:[],relations:[]});
+  for(const [rid,prior] of Object.entries(before.relations||{})){
+    const proposed=s.relations[rid];
+    if(!proposed||typeof proposed!=='object'||Array.isArray(proposed)){s.relations[rid]=clone(prior);diagnostics.push({person:rid,field:'relations.'+rid,code:'INVALID_FIELD'});continue;}
+    for(const k of ['id','trackingState','avatarRef','portraitRef','contactConfirmed','firstContactEvidence'])proposed[k]=clone(prior[k]);
+    s.relations[rid]=acceptFields(proposed,prior,schemas.relation,'relations.'+rid,diagnostics,true);
+  }
+  for(const [rid,value] of Object.entries(s.relations)){
+    if((before.relations||{})[rid])continue;
+    if(!value||typeof value!=='object'||Array.isArray(value)){delete s.relations[rid];diagnostics.push({person:rid,field:'relations.'+rid,code:'INVALID_FIELD'});continue;}
+    try{
+      const r=relationRecord({...value,id:rid});
+      s.relations[rid]=r;
+      const matched=s.scene.temporaryActors.find(t=>t.name===r.name);
+      if(matched)s.identityMap[matched.tempId]=rid;
+    }catch(error){delete s.relations[rid];diagnostics.push({person:rid,code:error.message||'PROFILE_INCOMPLETE'});}
+  }
+  s.scene.presentRelationIds=[...new Set((s.scene.presentRelationIds||[]).map(x=>String(x)))].filter(rid=>s.relations[rid]?.trackingState==='RECORDED');
+  // rc.59 C-03：生日跨年自动长岁。只在「本轮日期首次跨过今年生日」时 +1，每年最多一次。
+  for (const r of Object.values(s.relations || {})) {
+    if (!r || r.trackingState === 'HIDDEN' || !r.birthday) continue;
+    const year = String(s.world?.date || '').slice(0, 4);
+    if (!/^\d{4}$/.test(year)) continue;
+    const bd = year + '-' + r.birthday;
+    const prev = String(before.world?.date || '');
+    const now = String(s.world?.date || '');
+    if (!prev || !(prev < bd && now >= bd)) continue;
+    const key = 'rel_bday:' + r.id + ':' + year;
+    if (s.facts?.[key]) continue;
+    const from = Number(r.age) || 0;
+    r.age = Math.min(120, from + 1);
+    s.facts[key] = { type: 'RELATION_BIRTHDAY', personRef: r.id, from, to: r.age, date: now };
+  }
+  // rc.59 §4：未成年女性在正文里跨过 18 岁 → 当轮晋升进「她们」，幂等且不可逆。
+  for(const r of Object.values(s.relations)){
+    if(!r||r.gender!=='female'||r.trackingState==='HIDDEN'||Number(r.age)<18)continue;
+    try{promoteRelation(s,r.id,r.age);}catch(error){diagnostics.push({person:r.id,code:error.message||'PROMOTION_FAILED'});}
+  }
+  // 吸收进来的重复壳：把模型提交的旧 ID 映射到晋升后的新档，并记 via
+  for (const { cid, rid } of absorbed) {
+    const to = s.facts['promoted:' + rid]?.toId;
+    if (!to) continue;
+    s.identityMap[cid] = to;
+    s.scene.presentCharacterIds = s.scene.presentCharacterIds.map((x) => (x === cid ? to : x));
+    if (s.facts['promoted:' + rid]) s.facts['promoted:' + rid].via = 'ABSORBED_ADD';
   }
   // rc.41：同轮刚建档的第 2 人也要能留在名单里，姓名/别名/中文 ID 全部兜底解析后再过滤。
   s.scene.presentCharacterIds=resolvePresentIds(s.scene.presentCharacterIds,before,s).filter(cid=>s.characters[cid]?.trackingState==='RECORDED');
@@ -454,6 +514,18 @@ export function prepareModelCommand(command,before,schemas){
     command.args=['shenghao.scene.presentCharacterIds',JSON.stringify(resolvePresentIds(value,before))];
     return true;
   }
+  if(parts[0]==='shenghao'&&parts[1]==='scene'&&parts[2]==='presentRelationIds'){
+    // rc.59：因果在场名单同样按姓名/别名/中文 ID 兜底归一到 rel_* 键。
+    const raw=command.args?.at(-1);
+    let value;try{value=typeof raw==='string'?JSON.parse(raw):raw;}catch{return false;}
+    command.type='set';
+    command.args=['shenghao.scene.presentRelationIds',JSON.stringify(resolveRelationIds(value,before))];
+    return true;
+  }
+  // rc.59：因果档案独立写入路径（男性全年龄 / 18 岁以下），字段与 characters 完全隔离。
+  if(parts[0]==='shenghao'&&parts[1]==='relations')return prepareRelationCommand(command,before,schemas);
+  // rc.59 §3.2：模型把男性或未满 18 岁角色误写进 characters 时，脚本自动改道进 relations。
+  if(parts[0]==='shenghao'&&parts[1]==='characters'&&shouldRerouteToRelations(command,before))return rerouteToRelations(command,before,schemas);
   if(parts[0]!=='shenghao'||parts[1]!=='characters')return true;
   // Case 0: insert on /shenghao/characters with [path, key, value]
   if(parts.length===2&&command.type==='insert'&&command.args?.length>=3){
@@ -462,6 +534,14 @@ export function prepareModelCommand(command,before,schemas){
     let value;try{value=typeof raw==='string'?JSON.parse(raw):raw;}catch{return false;}
     if(!rawCid||!value||typeof value!=='object'||Array.isArray(value))return false;
     const cid=asciiIdFor(rawCid,value,before);
+    // rc.59 B 轮：因果里已有的未成年女性被误 add 成 characters → 改写成对 relations 的年龄更新，交给晋升通道
+    const promoteHit=matchPromotableRelation(cid,value,before);
+    if(promoteHit){
+      const rid=promoteHit.relation.id;
+      command.type='set';
+      command.args=['shenghao.relations.'+rid,JSON.stringify(relationRecord({...promoteHit.relation,...absorbFields(value),age:promoteHit.age,id:rid}))];
+      return true;
+    }
     const merged=before?.characters?.[cid]
       ?acceptFields(value,before.characters[cid],schemas.character,'characters.'+cid,[],true)
       :newCharacter(cid,value,schemas);
@@ -481,6 +561,16 @@ export function prepareModelCommand(command,before,schemas){
   // Case 1: brand-new character written at /shenghao/characters/<cid>.
   if(!prior){
     if(parts.length!==3||!value||typeof value!=='object'||Array.isArray(value))return false;
+    // rc.59 B 轮：同一人被误建成成年档时，改走 relations 年龄更新（随后由结算晋升）
+    const promoteHit=matchPromotableRelation(parts[2],value,before);
+    if(promoteHit){
+      const rid=promoteHit.relation.id;
+      command.type='set';
+      command.args=command.args.slice(0,1);
+      command.args[0]='shenghao.relations.'+rid;
+      command.args[1]=JSON.stringify(relationRecord({...promoteHit.relation,...absorbFields(value),age:promoteHit.age,id:rid}));
+      return true;
+    }
     const created=newCharacter(parts[2],value,schemas);
     if(!created){console.log('[神豪终端] 新人物缺少必要身份字段，已忽略',parts[2]);return false;}
     command.type='set';
@@ -528,6 +618,129 @@ function resolvePresentIds(value,before,merged){
   return [...new Set(out)];
 }
 function unwrapSchema(schema){return schema?._def?.innerType??schema;}
+// ── rc.59 因果档案：模型写入路径的归一、改道与字段清洗 ─────────────────────────
+const REL_ID_RE=/^rel_[a-z0-9_]{1,96}$/;
+// ── rc.59 B 轮修复：跨桶同人判定（relations 里的未成年女性被误 add 成 characters） ──
+const normName=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,'');
+const stemOf=v=>String(v??'').replace(/^(char_|rel_)/,'').toLowerCase();
+const KIN_WORD=/妹妹|姐姐|哥哥|弟弟|女儿|儿子|父亲|母亲|爸爸|妈妈|堂|表|侄|外甥|青梅|发小|室友|同学|家人|亲属/;
+const GROW_HINT=/长大|成年|生日|重逢|两年后|几年后|十八岁|18岁/;
+function absorbFields(value){
+  const out={};
+  for(const k of ['currentClothes','currentPose','currentAction','currentExpression','currentMood','currentThought','recentGoal']){
+    if(typeof value?.[k]==='string'&&value[k].trim())out[k]=value[k];
+  }
+  return out;
+}
+function matchPromotableRelation(cid,value,before){
+  if(!before?.relations||before.characters?.[cid])return null;
+  const age=Number(value?.age);
+  if(!Number.isFinite(age)||age<18)return null;
+  const incoming=[value?.name,...(Array.isArray(value?.aliases)?value.aliases:[])].map(normName).filter(Boolean);
+  const evidence=`${value?.firstContactEvidence||''} ${value?.knownFacts||''} ${value?.relationshipNotes||''} ${value?.currentThought||''}`;
+  const cands=[];
+  for(const r of Object.values(before.relations)){
+    if(!r||r.gender!=='female'||r.trackingState==='HIDDEN')continue;
+    if(Number(r.age)>=18)continue;
+    if(before.facts?.['promoted:'+r.id])continue;
+    const names=[r.name,...(Array.isArray(r.aliases)?r.aliases:[])].map(normName).filter(Boolean);
+    if(!incoming.some(n=>names.includes(n))&&!names.some(n=>incoming.includes(n)))continue;
+    const relA=String(value?.relationshipLabel||'').trim(),relB=String(r.relationshipLabel||'').trim();
+    const addrA=String(value?.addressing||'').trim(),addrB=String(r.addressing||'').trim();
+    const sameStem=stemOf(cid)===stemOf(r.id);
+    const relOverlap=Boolean(relA&&relB&&(relA===relB||(KIN_WORD.test(relA)&&KIN_WORD.test(relB))));
+    const addrMatch=Boolean(addrA&&addrB&&addrA===addrB);
+    const grow=GROW_HINT.test(evidence);
+    // 硬排斥：年龄跳跃失真，或 ID/关系/称呼全不同且无重逢线索 → 判「同名不同人」
+    if(age>25&&age-Number(r.age)>10)continue;
+    if(!sameStem&&!relOverlap&&!addrMatch&&!grow)continue;
+    const present=(before.scene?.presentRelationIds||[]).includes(r.id);
+    cands.push({r,score:(sameStem?8:0)+(present?4:0)+(relA&&relA===relB?3:0)+(addrMatch?2:0)+(grow?2:0),gap:Math.abs(Number(r.age)-18)});
+  }
+  if(!cands.length)return null;
+  cands.sort((a,b)=>b.score-a.score||a.gap-b.gap||String(a.r.id).localeCompare(String(b.r.id)));
+  return {relation:cands[0].r,age:Math.max(18,Math.min(25,Math.round(age)))};
+}
+
+function relationValueOf(command){const raw=command.args?.at(-1);try{return typeof raw==='string'?JSON.parse(raw):raw;}catch{return undefined;}}
+function relationIdFor(raw,value,before){
+  const clean=String(raw??'').trim().replace(/^['"`]|['"`]$/g,'').replace(/^rel_/,'').replace(/^char_/,'');
+  let stem=/^[A-Za-z0-9_-]{1,60}$/.test(clean)?clean.toLowerCase():'';
+  if(!stem)stem=String(value?.name||'').trim()?'person':String(Object.keys(before?.relations||{}).length+1);
+  const rid='rel_'+stem.replace(/[^a-z0-9_]/g,'_');
+  // 同名不同人时避免覆盖已有条目（例如模型把另一个男人也写成周铭）。
+  const clash=value&&typeof value==='object'?before?.relations?.[rid]:null;
+  const next=clash&&String(clash.name||'')!==String(value?.name||'')?rid+'_'+(Object.keys(before.relations).length+1):rid;
+  return REL_ID_RE.test(next)?next:next.slice(0,100);
+}
+function shouldRerouteToRelations(command,before){
+  const parts=commandPath(command).split('.');
+  const isNew=(parts.length===3&&parts[0]==='shenghao'&&parts[1]==='characters')||(parts.length===2&&command.type==='insert');
+  if(!isNew)return false;
+  const value=relationValueOf(command);
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const gender=String(value.gender||'').toLowerCase();
+  if(gender==='male'||gender==='other')return true;
+  const age=Number(value.age);
+  return Number.isFinite(age)&&age<18;
+}
+function rerouteToRelations(command,before){
+  const parts=commandPath(command).split('.');
+  const rawId=command.type==='insert'?command.args?.[1]:parts[2];
+  const value=relationValueOf(command);
+  if(!value||typeof value!=='object'||Array.isArray(value))return false;
+  const rid=relationIdFor(rawId,value,before);
+  const prior=before?.relations?.[rid];
+  let merged;
+  try{merged=relationRecord({...prior,...value,id:rid});}catch{return false;}
+  command.type='set';
+  command.args=['shenghao.relations.'+rid,JSON.stringify(merged)];
+  return true;
+}
+function prepareRelationCommand(command,before){
+  const parts=commandPath(command).split('.');
+  const value=relationValueOf(command);
+  if(parts.length===2&&command.type==='insert'&&command.args?.length>=3){
+    const rid=relationIdFor(command.args[1],value,before);
+    try{const merged=relationRecord({...value,id:rid});command.type='set';command.args=['shenghao.relations.'+rid,JSON.stringify(merged)];return true;}catch{return false;}
+  }
+  if(parts.length<3)return true;
+  const rid=relationIdFor(parts[2],value,before);
+  if(rid!==parts[2])command.args[0]='shenghao.relations.'+rid;
+  const prior=before?.relations?.[rid];
+  if(!prior){
+    if(parts.length!==3||!value||typeof value!=='object'||Array.isArray(value))return false;
+    try{command.args[command.args.length-1]=JSON.stringify(relationRecord({...value,id:rid}));return true;}catch{return false;}
+  }
+  if(['add','insert'].includes(command.type))command.type='set';
+  if(command.type!=='set')return true;
+  if(parts.length>4)return false;
+  if(parts.length===3){
+    try{command.args[command.args.length-1]=JSON.stringify(relationRecord({...prior,...value,id:rid}));return true;}catch{return false;}
+  }
+  // 字段级更新：只回写该字段的归一值，不能把整条记录塞进 .../<field> 路径。
+  const field=parts[3];
+  let rec;
+  try{rec=relationRecord({...prior,[field]:value,id:rid});}catch{return false;}
+  if(!Object.hasOwn(rec,field))return false;
+  command.args[command.args.length-1]=JSON.stringify(rec[field]);
+  return true;
+}
+function resolveRelationIds(value,before){
+  const list=Array.isArray(value)?value:typeof value==='string'?[value]:[];
+  const pool=before?.relations||{};
+  const byName=new Map();
+  for(const [rid,r] of Object.entries(pool)){if(!r)continue;if(r.name)byName.set(String(r.name).trim(),rid);for(const alias of r.aliases||[])if(alias)byName.set(String(alias).trim(),rid);}
+  const out=[];
+  for(const raw of list){
+    const tag=String(raw??'').trim().replace(/^['"`]|['"`]$/g,'');
+    if(!tag)continue;
+    if(pool[tag])out.push(tag);
+    else if(byName.has(tag))out.push(byName.get(tag));
+    else out.push(relationIdFor(tag,tag,before));
+  }
+  return [...new Set(out)];
+}
 
 export function commandPath(command){
   let raw=String(command.args?.[0]??'').trim();
@@ -557,5 +770,8 @@ export function allowModelCommand(command,before,{trustedInitialization=false}={
     if(fields.length>=3&&['profileFixed','profileLocked','choker','imprints'].includes(fields[2]))return false;
     return true;
   }
+  // rc.59：因果档案可由模型增量写入；分类容器与既有经济轴一律脚本独占。
+  if(relative==='rosterCategories'||relative.startsWith('rosterCategories.'))return false;
+  if(relative.startsWith('relations.')||relative==='relations'&&command.type==='insert')return true;
   return false;
 }

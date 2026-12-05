@@ -72,6 +72,50 @@ export function createSchema(z) {
     choker:characterChoker.nullable().default(null),
     imprints:characterImprints.nullable().default(null),
     avatarRef:short.nullable().default(null),portraitRef:short.nullable().default(null)});
+  // rc.59：双档案。「因果」容器与「她们」物理隔离，Schema 默认 strip 保证任何性字段/经济轴
+  // 即使被误写也进不来；分类容器由脚本独占写入，不投影进 _context。
+  const birthday=z.string().regex(/^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/).nullable().default(null);
+  const relation=z.object({
+    id,
+    name:z.string().trim().min(1).max(50),
+    gender:z.enum(['male','female','other']).default('male'),
+    age:z.number().int().min(0).max(120),
+    birthday,
+    aliases:z.array(short).max(20).default([]),
+    relationshipLabel:narrative(12).pipe(z.string().min(1)).default('故交'),
+    addressing:narrative(20).default(''),
+    occupation:short.default(''),
+    personalityTags:z.array(z.string().trim().min(1).max(12)).max(6).default([]),
+    appearance:z.string().max(500).default(''),
+    body:z.string().max(500).default(''),
+    heightCm:z.number().min(40).max(230).nullable().default(null),
+    weightKg:z.number().min(3).max(250).nullable().default(null),
+    recentGoal:narrative(200).default(''),
+    relationshipNotes:narrative(1500).default(''),
+    knownFacts:z.preprocess(v=>Array.isArray(v)?v.filter(x=>typeof x==='string').join('；'):v,narrative(1200)).default(''),
+    contactConfirmed:z.boolean().default(false),
+    firstContactEvidence:text.default(''),
+    trackingState:z.enum(['RECORDED','HIDDEN']).default('RECORDED'),
+    currentClothes:narrative(500).default(''),
+    currentPose:narrative(500).default(''),
+    currentAction:narrative(500).default(''),
+    currentExpression:narrative(500).default(''),
+    currentMood:narrative(500).default(''),
+    currentThought:narrative(300).default(''),
+    avatarRef:short.nullable().default(null),
+    portraitRef:short.nullable().default(null)
+  });
+  const rosterCategory=z.object({
+    id,
+    name:z.string().trim().min(1).max(12),
+    order:z.number().int().min(0).max(99).default(0),
+    memberIds:z.array(id).max(100).default([]),
+    createdAt:date
+  });
+  const rosterCategories=z.object({
+    women:z.array(rosterCategory).max(20).default([]),
+    relations:z.array(rosterCategory).max(20).default([])
+  }).prefault({women:[],relations:[]});
   const temp=z.object({tempId:id,name:short,description:text});
   const appointment=z.object({id,title:z.string().min(1).max(80),date,time:z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
     location:short,participants:z.array(id).max(30).default([]),status:z.enum(['PLANNED','CANCELLED','COMPLETED']).default('PLANNED'),notes:text.default(''),
@@ -177,8 +221,8 @@ export function createSchema(z) {
       sexualAbility:z.object({stamina:beauty.default(70),hardness:beauty.default(70),technique:beauty.default(70),volume:beauty.default(70)}).prefault({}),
       genitals:z.object({length:short.default('18cm'),girth:short.default('4.8cm'),traits:narrative(300).default('形态饱满挺拔，青筋分明，热度惊人')}).prefault({}),
       gender:short,appearance:text,body:text.default(''),heightCm:z.number().min(140).max(230).nullable().default(null),weightKg:z.number().min(35).max(200).nullable().default(null),shoeSizeEu:z.number().min(34).max(52).nullable().default(null),occupation:short,background:text,city:short,location:short,workLifeDescription:text,cashCents:money,initialCashCents:money,currentClothes:text,currentPose:text,currentAction:text,abilities:z.array(userAbility).max(30).default([])}).passthrough(),
-    world,scene:z.object({sceneId:id,location:short,timeHint:short,presentCharacterIds:z.array(id).max(100),temporaryActors:z.array(temp).max(30),sceneRevision:z.number().int().nonnegative()}),
-    characters:z.record(id,character),identityMap:z.record(z.string(),z.string()),hiddenTemporary:z.record(z.string(),z.union([temp,z.boolean()])),
+    world,scene:z.object({sceneId:id,location:short,timeHint:short,presentCharacterIds:z.array(id).max(100),presentRelationIds:z.array(id).max(100).default([]),temporaryActors:z.array(temp).max(30),sceneRevision:z.number().int().nonnegative()}),
+    characters:z.record(id,character),relations:z.record(id,relation).default({}),rosterCategories,identityMap:z.record(z.string(),z.string()),hiddenTemporary:z.record(z.string(),z.union([temp,z.boolean()])),
     finance:z.object({ledger:z.record(z.string(),ledger),assets:z.record(id,asset),retiredBasisCents:money.default(0),customAssetDate:date.nullable().default(null),customAssetCount:z.number().int().min(0).default(0)}),rewardEvents:z.record(z.string(),z.object({eventId:z.string(),characterId:id,eventType:z.enum(['SPEND_CREDIT','CRITICAL']),cashbackCents:money,refundedCents:money,withdrawalId:id.nullable(),claimedCents:money,valid:z.boolean()}).passthrough()),withdrawals:z.record(id,withdrawal),recoveries:z.record(z.string(),recovery),
     operationHistory:z.record(z.string(),z.object({type:z.string(),status:z.enum(['COMMITTED','FAILED','PENDING']),revision:z.number().int()}).passthrough()),
     notifications:z.record(z.string(),z.object({notificationId:z.string(),relatedEventId:z.string(),type:z.string()}).passthrough()),facts:z.record(z.string(),z.unknown()),
@@ -186,6 +230,6 @@ export function createSchema(z) {
     calendar:z.object({appointments:z.record(id,appointment)}),pendingEvents:z.array(z.unknown()).max(40).default([]),_context:z.string().default(''),
     // rc.34 / rc.35：脚本独占的轮盘状态与背包（模型无权写入）
     wheel:wheelState,inventory:z.record(id,inventoryItem).default({})}).passthrough();
-  return {root:z.object({shenghao:state.nullable().default(null)}).passthrough(),state,character,world,appointment};
+  return {root:z.object({shenghao:state.nullable().default(null)}).passthrough(),state,character,relation,rosterCategory,world,appointment};
 }
 

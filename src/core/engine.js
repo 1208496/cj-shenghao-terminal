@@ -1149,6 +1149,163 @@ function character(c) {
     ...priv,
     currentClothes:'',currentPose:'',currentAction:'',currentExpression:'',currentMood:'',currentCondition:'',currentItems:'', avatarRef:null,portraitRef:null});
 }
+// rc.59：「因果」档案（男性全年龄 / 18 岁以下）与「她们」物理隔离的独立记录。
+// 这里只落纯生活与关系资料，任何好感、堕落、情欲、三围、私密与装置字段都不会被读取。
+function birthdayOf(value){
+  const raw=value===null||value===undefined?'':String(value).trim();
+  if(!raw)return null;
+  return /^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(raw)?raw:null;
+}
+export function relationRecord(r){
+  requireRule(r && typeof r==='object','INVALID_PROFILE');
+  const gender=['male','female','other'].includes(r.gender)?r.gender:'male';
+  const pickNum=(v,min,max)=>{const n=v===null||v===undefined||v===''?null:Number(v);return n===null||!Number.isFinite(n)||n<min||n>max?null:Math.round(n*10)/10;};
+  const tags=Array.isArray(r.personalityTags)?r.personalityTags:[];
+  return {
+    id:id(r.id),name:text(r.name,50),gender,age:integer(r.age,0,120),birthday:birthdayOf(r.birthday),
+    aliases:(Array.isArray(r.aliases)?r.aliases:[]).map(x=>text(x,50)).slice(0,20),
+    relationshipLabel:text(String(r.relationshipLabel||'故交'),12),
+    addressing:text(r.addressing ?? '',20,true),
+    occupation:text(r.occupation ?? '',100,true),
+    personalityTags:tags.slice(0,6).map(x=>text(x,12)).filter(Boolean),
+    appearance:text(r.appearance ?? '',500,true),body:text(r.body ?? '',500,true),
+    heightCm:pickNum(r.heightCm,40,230),weightKg:pickNum(r.weightKg,3,250),
+    recentGoal:text(r.recentGoal ?? '',200,true),relationshipNotes:text(r.relationshipNotes ?? '',1500,true),
+    knownFacts:text(Array.isArray(r.knownFacts)?r.knownFacts.filter(x=>typeof x==='string').join('；'):(r.knownFacts ?? ''),1200,true),
+    contactConfirmed:r.contactConfirmed===true,firstContactEvidence:text(r.firstContactEvidence ?? '',1500,true),
+    trackingState:r.trackingState==='HIDDEN'?'HIDDEN':'RECORDED',
+    currentClothes:text(r.currentClothes ?? '',500,true),currentPose:text(r.currentPose ?? '',500,true),
+    currentAction:text(r.currentAction ?? '',500,true),currentExpression:text(r.currentExpression ?? '',500,true),
+    currentMood:text(r.currentMood ?? '',500,true),currentThought:text(r.currentThought ?? '',300,true),
+    avatarRef:r.avatarRef===null||r.avatarRef===undefined?null:text(String(r.avatarRef),150,true),
+    portraitRef:r.portraitRef===null||r.portraitRef===undefined?null:text(String(r.portraitRef),150,true)
+  };
+}
+export const CATEGORY_MAX=20;
+export const CATEGORY_SCOPES=['women','relations'];
+function rosterCats(s,scope){
+  requireRule(CATEGORY_SCOPES.includes(scope),'UNKNOWN_CATEGORY_SCOPE');
+  if(!s.rosterCategories||typeof s.rosterCategories!=='object')s.rosterCategories={women:[],relations:[]};
+  if(!Array.isArray(s.rosterCategories[scope]))s.rosterCategories[scope]=[];
+  return s.rosterCategories[scope];
+}
+function categoryPool(s,scope){return scope==='women'?(s.characters||{}):(s.relations||{});}
+function assertCategoryName(s,scope,name,excludeId){
+  const value=String(name??'').trim();
+  requireRule(value.length>0,'CATEGORY_NAME_EMPTY');
+  requireRule(value.length<=12,'CATEGORY_NAME_TOO_LONG');
+  requireRule(value!=='未分类','CATEGORY_NAME_RESERVED');
+  const key=value.toLowerCase();
+  requireRule(!rosterCats(s,scope).some(c=>c.id!==excludeId&&String(c.name).trim().toLowerCase()===key),'CATEGORY_NAME_DUPLICATE');
+  return value;
+}
+function reindexCategories(s,scope){rosterCats(s,scope).forEach((c,i)=>{c.order=i;});}
+function dropMemberFromCategories(s,scope,personId){
+  for(const cat of rosterCats(s,scope))if(Array.isArray(cat.memberIds))cat.memberIds=cat.memberIds.filter(x=>x!==personId);
+}
+function assignMemberCategory(s,scope,personId,categoryId){
+  const pool=categoryPool(s,scope);
+  requireRule(Boolean(pool[personId]),'UNKNOWN_PERSON');
+  const cats=rosterCats(s,scope);
+  if(categoryId===null||categoryId===undefined){dropMemberFromCategories(s,scope,personId);return null;}
+  const cat=cats.find(c=>c.id===categoryId);
+  requireRule(Boolean(cat),'UNKNOWN_CATEGORY');
+  dropMemberFromCategories(s,scope,personId);
+  if(!cat.memberIds.includes(personId))cat.memberIds.push(personId);
+  return cat.id;
+}
+function categoryNameOf(s,scope,personId){
+  for(const cat of rosterCats(s,scope))if((cat.memberIds||[]).includes(personId))return cat.name;
+  return null;
+}
+// rc.59 §4：仅成年女性可晋升；male / other 永不晋升。
+export function canPromoteRelation(r){return Boolean(r)&&r.gender==='female'&&r.trackingState!=='HIDDEN';}
+export function promoteRelation(s,rid,nextAge){
+  const r=(s.relations||{})[rid];
+  requireRule(Boolean(r),'UNKNOWN_PERSON');
+  requireRule(canPromoteRelation(r),'PROMOTION_INELIGIBLE');
+  const age=Math.max(18,Math.min(80,Math.round(Number(nextAge)||Number(r.age)||18)));
+  const stem=String(rid).replace(/^rel_/,'');
+  let newId='char_'+stem;
+  if(s.characters[newId])newId='char_'+stem+'_'+fnv(rid).slice(0,4);
+  const clampNum=(v,min,max)=>{const n=Number(v);return v===null||v===undefined||v===''||!Number.isFinite(n)||n<min||n>max?null:Math.round(n*10)/10;};
+  const c=character({...r,id:newId,age,heightCm:clampNum(r.heightCm,100,230),weightKg:clampNum(r.weightKg,25,250)});
+  c.affection=45;c.corruption=0;c.arousal=0;c.starred=false;
+  c.beautyScore=null;c.bustCm=null;c.waistCm=null;c.hipCm=null;c.shoeSizeEu=null;c.cupSize='';
+  c.longTermDream='';c.hiddenScar='';c.offscreen='';c.profileFixed=null;c.profileLocked=false;c.choker=null;c.imprints=null;
+  c.impression='';c.currentCondition='';c.currentItems='';
+  // 处子态保持「尚未确认」三态，不预设任何婚育或经历事实。
+  c.physiology.cycle='';c.physiology.pregnancy='未孕';c.physiology.virgin=null;
+  c.intimacy.partnersCount=0;c.intimacy.sexPartnerCount=0;c.intimacy.withUserCount=0;
+  const prevCategoryName=categoryNameOf(s,'relations',rid);
+  dropMemberFromCategories(s,'relations',rid);
+  s.characters[newId]=c;
+  delete s.relations[rid];
+  s.identityMap[rid]=newId;
+  if(Array.isArray(s.scene.presentRelationIds))s.scene.presentRelationIds=s.scene.presentRelationIds.filter(x=>x!==rid);
+  if(!Array.isArray(s.scene.presentCharacterIds))s.scene.presentCharacterIds=[];
+  if(!s.scene.presentCharacterIds.includes(newId))s.scene.presentCharacterIds.push(newId);
+  for(const a of Object.values(s.calendar?.appointments||{}))if(Array.isArray(a.participants))a.participants=a.participants.map(x=>x===rid?newId:x);
+  s.facts['promoted:'+rid]={type:'RELATION_PROMOTED',fromId:rid,toId:newId,name:r.name,age,prevCategoryName,date:s.world.date,revision:s.meta.revision+1};
+  s.notifications=s.notifications||{};
+  s.notifications['promo_'+rid]={notificationId:'promo_'+rid,relatedEventId:'promoted:'+rid,type:'RELATION_PROMOTED',title:r.name,toId:newId};
+  return {fromId:rid,toId:newId,name:r.name,age,prevCategoryName};
+}
+// rc.59 §9：rc.58 旧档零破坏迁移。只补容器、清洗悬空分类引用，绝不碰经济与既有女性档案。
+export function migrateDualArchive(s){
+  if(!s||typeof s!=='object')return {changed:false,promotedIds:[],cleanedCategoryRefs:0};
+  let changed=false,promotedIds=[],cleanedCategoryRefs=0;
+  if(!s.relations||typeof s.relations!=='object'||Array.isArray(s.relations)){s.relations={};changed=true;}
+  s.scene=s.scene||{};
+  if(!Array.isArray(s.scene.presentRelationIds)){s.scene.presentRelationIds=[];changed=true;}
+  if(!s.rosterCategories||typeof s.rosterCategories!=='object'){s.rosterCategories={women:[],relations:[]};changed=true;}
+  for(const scope of CATEGORY_SCOPES){
+    if(!Array.isArray(s.rosterCategories[scope])){s.rosterCategories[scope]=[];changed=true;continue;}
+    const pool=categoryPool(s,scope),seen=new Set();
+    for(const cat of s.rosterCategories[scope]){
+      if(!Array.isArray(cat.memberIds)){cat.memberIds=[];changed=true;continue;}
+      const kept=[];
+      for(const pid of cat.memberIds){
+        if(!pool[pid]||seen.has(pid)){cleanedCategoryRefs++;changed=true;continue;}
+        seen.add(pid);kept.push(pid);
+      }
+      if(kept.length!==cat.memberIds.length)cat.memberIds=kept;
+    }
+    s.rosterCategories[scope].forEach((c,i)=>{if(c.order!==i){c.order=i;changed=true;}});
+  }
+  for(const r of Object.values(s.relations)){
+    if(r&&r.gender==='female'&&Number(r.age)>=18&&r.trackingState!=='HIDDEN'){
+      const out=promoteRelation(s,r.id,r.age);promotedIds.push(out.fromId);changed=true;
+    }
+  }
+  // rc.59 B 轮自愈：同一人被误建成「relations 未成年 + characters 成年」两份时，合并成一份。
+  const normName = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  const stemOf = (v) => String(v ?? '').replace(/^(char_|rel_)/, '').toLowerCase();
+  for (const [rid, r] of Object.entries(s.relations || {})) {
+    if (!r || r.gender !== 'female' || r.trackingState === 'HIDDEN' || Number(r.age) >= 18) continue;
+    if (s.facts?.['promoted:' + rid]) continue;
+    for (const [cid, c] of Object.entries(s.characters || {})) {
+      if (!c || stemOf(cid) !== stemOf(rid)) continue;
+      if (normName(c.name) !== normName(r.name)) continue;
+      if (!(Number(c.age) >= 18 && Number(c.age) <= 25)) continue;
+      if (Number(c.age) - Number(r.age) > 10) continue;
+      delete s.relations[rid];
+      s.scene.presentRelationIds = (s.scene.presentRelationIds || []).filter((x) => x !== rid);
+      for (const cat of s.rosterCategories?.relations || []) cat.memberIds = (cat.memberIds || []).filter((x) => x !== rid);
+      for (const cat of s.rosterCategories?.women || []) if (!(cat.memberIds || []).includes(cid)) cat.memberIds = [...(cat.memberIds || []), cid].filter(Boolean);
+      s.identityMap[rid] = cid;
+      s.facts['promoted:' + rid] = { type: 'RELATION_PROMOTED', fromId: rid, toId: cid, name: r.name, age: c.age, prevCategoryName: null, date: s.world?.date || '', revision: (s.meta?.revision || 0) + 1, via: 'MIGRATE_HEAL' };
+      const hasEcon = Object.values(s.rewardEvents || {}).some((e) => e.characterId === cid)
+        || Object.values(s.withdrawals || {}).some((w) => w.characterId === cid)
+        || Object.values(s.recoveries || {}).some((x) => x.characterId === cid);
+      if (!hasEcon && (c.lastSexSceneRevision ?? 0) === 0 && c.profileFixed == null) {
+        c.affection = 45; c.corruption = 0; c.arousal = 0;
+      }
+      changed = true;
+    }
+  }
+  return {changed,promotedIds,cleanedCategoryRefs};
+}
 export function validateDraft(d) {
   requireRule(d && typeof d === 'object', 'INVALID_DRAFT');
   const user = {id:'USER', name:text(d.name,50),age:integer(d.age,18,80),beautyScore:integer(d.beautyScore,1,100),gender:text(d.gender ?? '',40,true),
@@ -1187,16 +1344,26 @@ export function validateDraft(d) {
     physiology:{...(c.physiology?.virgin===true||c.physiology?.virgin===false?{virgin:c.physiology.virgin}:{}),chestDetail:text(c.physiology?.chestDetail ?? '',200,true),vaginaLook:text(c.physiology?.vaginaLook ?? '',200,true),pubicHair:text(c.physiology?.pubicHair ?? '',120,true),bodyScent:text(c.physiology?.bodyScent ?? '',120,true),traits:text(c.physiology?.traits ?? '',400,true)},
     present:c.present === true}));
   requireRule(new Set(assets.map(a=>a.assetId)).size === assets.length && new Set(contacts.map(c=>c.id)).size === contacts.length,'DUPLICATE_ID');
-  return {user,assets,contacts};
+  // rc.59：开局「初始因果」独立配额 20 位，与「初始熟人」20 位互不挤占；两容器 ID 各自去重且不得交叉重名。
+  const rawRelations = Array.isArray(d.relations) ? d.relations : [];
+  requireRule(rawRelations.length <= 20,'DRAFT_LIMIT');
+  const relations = rawRelations.map(r => relationRecord(r));
+  requireRule(new Set(relations.map(r=>r.id)).size === relations.length,'DUPLICATE_ID');
+  requireRule(!relations.some(r=>contacts.some(c=>c.id===r.id)),'DUPLICATE_ID');
+  return {user,assets,contacts,relations};
 }
 export function initialize(draft, completedProfiles, initKey, branchKey) {
-  const {user,assets,contacts} = validateDraft(draft);
+  const {user,assets,contacts,relations} = validateDraft(draft);
   requireRule(completedProfiles && typeof completedProfiles==='object','INVALID_BASIC_PROFILE');
   const chars = {};
   for (const c of contacts) {const basics=basicProfile({...c,...completedProfiles[c.id]});chars[c.id] = character({...c,...basics,beautyScore:c.beautyScore??completedProfiles[c.id]?.beautyScore??null,profileFixed:null});}
+  const rels = {};
+  for (const r of relations) rels[r.id] = relationRecord({...r,...(completedProfiles[r.id]||{})});
+  // present 是开局草稿的临时位，relationRecord 不保留它，这里从原始草稿里取。
+  const presentRelIds = (Array.isArray(draft.relations)?draft.relations:[]).filter(r=>r&&r.present===true).map(r=>id(r.id));
   const state = {schemaVersion:3,meta:{initialized:true,initKey:id(initKey),branchKey:text(branchKey,300),revision:0,sourceAnchor:null},user,
-    scene:{sceneId:'initial',location:user.location,timeHint:'故事开始',presentCharacterIds:contacts.filter(c=>c.present).map(c=>c.id),temporaryActors:[],sceneRevision:0},
-    characters:chars,identityMap:{},hiddenTemporary:{},finance:{ledger:{},assets:Object.fromEntries(assets.map(a=>[a.assetId,a])),retiredBasisCents:0,customAssetDate:null,customAssetCount:0},
+    scene:{sceneId:'initial',location:user.location,timeHint:'故事开始',presentCharacterIds:contacts.filter(c=>c.present).map(c=>c.id),presentRelationIds:presentRelIds,temporaryActors:[],sceneRevision:0},
+    characters:chars,relations:rels,rosterCategories:{women:[],relations:[]},identityMap:{},hiddenTemporary:{},finance:{ledger:{},assets:Object.fromEntries(assets.map(a=>[a.assetId,a])),retiredBasisCents:0,customAssetDate:null,customAssetCount:0},
     rewardEvents:{},withdrawals:{},recoveries:{},operationHistory:{},notifications:{},facts:{}};
   assertState(state); return state;
 }
@@ -1464,7 +1631,7 @@ function applyEvent(s,e,eventKey,anchor) {
       const allocations=e.allocations || [];
       requireRule(Array.isArray(allocations)&&allocations.length<=100,'INVALID_ALLOCATION');
       let allocated=0;const seen=new Set();
-      for(const a of allocations){active(s,a.personRef);requireRule(!seen.has(a.personRef),'DUPLICATE_ALLOCATION');seen.add(a.personRef);allocated=add(allocated,integer(a.amountCents,0));}
+      for(const a of allocations){const rel=Boolean(s.relations?.[a.personRef]);if(!rel)active(s,a.personRef);requireRule(!seen.has(a.personRef),'DUPLICATE_ALLOCATION');seen.add(a.personRef);allocated=add(allocated,integer(a.amountCents,0));}
       requireRule(allocated<=e.amountCents && (e.direction==='OUT'||allocated===0),'ALLOCATION_EXCEEDS_COST');
       if(e.direction==='OUT')requireRule(s.user.cashCents>=e.amountCents,'INSUFFICIENT_CASH');
       if(e.asset){
@@ -1488,16 +1655,17 @@ function applyEvent(s,e,eventKey,anchor) {
       if(!markFact(s,e,anchor))return;
       s.user.cashCents=add(s.user.cashCents,e.direction==='OUT'?-e.amountCents:e.amountCents);
       addLedger(s,eventKey,e,anchor);
-      for(let i=0;i<allocations.length;i++){const a=allocations[i];credit(s,a.personRef,a.amountCents,key(eventKey,i),anchor,'SPEND_CREDIT',{relatedLedgerId:eventKey,originalCents:a.amountCents});}
+      // rc.59：对「因果」人物的消费只记账本，不入任何奖池（他们不在性关系管线里）。
+      for(let i=0;i<allocations.length;i++){const a=allocations[i];if(s.relations?.[a.personRef])continue;credit(s,a.personRef,a.amountCents,key(eventKey,i),anchor,'SPEND_CREDIT',{relatedLedgerId:eventKey,originalCents:a.amountCents});}
       return;
     }
     case 'ASSET_TRANSFER': {
       requireRule(e.completed===true,'NOT_COMPLETED');const a=s.finance.assets[id(e.assetId)];
-      requireRule(a?.ownerId==='USER'&&a.status==='OWNED','ASSET_NOT_OWNED');active(s,e.personRef);
+      requireRule(a?.ownerId==='USER'&&a.status==='OWNED','ASSET_NOT_OWNED');if(!s.relations?.[e.personRef])active(s,e.personRef);
       requireRule(markFact(s,e,anchor),'DUPLICATE_FACT');a.ownerId=e.personRef;a.status='TRANSFERRED';a.transferEventId=e.factId;
       const basis=a.acquisitionIsInitial?0:integer(a.basisCents??0);
       addLedger(s,eventKey,{...e,kind:'ASSET_TRANSFER',direction:'NONE',amountCents:0,itemName:a.name,allocations:[{personRef:e.personRef,amountCents:basis}]},anchor);
-      credit(s,e.personRef,basis,eventKey,anchor,'SPEND_CREDIT',{relatedLedgerId:eventKey,relatedAssetId:a.assetId,originalCents:basis});return;
+      if(!s.relations?.[e.personRef])credit(s,e.personRef,basis,eventKey,anchor,'SPEND_CREDIT',{relatedLedgerId:eventKey,relatedAssetId:a.assetId,originalCents:basis});return;
     }
     case 'ASSET_GRANT': {
       // rc.41：零现金资产入账——他人正式过户/赠予、抵偿、NO.53 终极愿望兑现。
@@ -2311,6 +2479,91 @@ export function applyOperation(state,op,anchor) {
     id(op.tempId);const temp=s.scene.temporaryActors.find(t=>t.tempId===op.tempId);requireRule(temp,'UNKNOWN_PERSON');s.hiddenTemporary[op.tempId]=clone(temp);s.scene.temporaryActors=s.scene.temporaryActors.filter(t=>t.tempId!==op.tempId);
   } else if(op.type==='PLAYER_RESTORE_TEMP') {
     id(op.tempId);requireRule(s.hiddenTemporary[op.tempId],'UNKNOWN_PERSON');delete s.hiddenTemporary[op.tempId];
+  } else if(op.type==='PLAYER_CREATE_CATEGORY') {
+    // rc.59 §2.4：名册自定义分类。脚本独占写，模型无权改，且不投影进 _context。
+    const scope=String(op.scope||'women');
+    const cats=rosterCats(s,scope);
+    requireRule(cats.length<CATEGORY_MAX,'CATEGORY_LIMIT_REACHED');
+    const name=assertCategoryName(s,scope,op.name,null);
+    const cat={id:'cat_'+fnv(`${scope}|${name}|${op.operationId}`).slice(0,8),name,order:cats.length,memberIds:[],createdAt:s.world.date};
+    cats.push(cat);
+    result={scope,category:clone(cat)};
+  } else if(op.type==='PLAYER_RENAME_CATEGORY') {
+    const scope=String(op.scope||'women'),cats=rosterCats(s,scope);
+    const cat=cats.find(c=>c.id===String(op.categoryId||''));
+    requireRule(Boolean(cat),'UNKNOWN_CATEGORY');
+    cat.name=assertCategoryName(s,scope,op.name,cat.id);
+    result={scope,categoryId:cat.id,name:cat.name};
+  } else if(op.type==='PLAYER_DELETE_CATEGORY') {
+    const scope=String(op.scope||'women'),cats=rosterCats(s,scope);
+    const cat=cats.find(c=>c.id===String(op.categoryId||''));
+    requireRule(Boolean(cat),'UNKNOWN_CATEGORY');
+    s.rosterCategories[scope]=cats.filter(c=>c.id!==cat.id);
+    reindexCategories(s,scope);
+    result={scope,categoryId:cat.id,name:cat.name,released:(cat.memberIds||[]).length};
+  } else if(op.type==='PLAYER_REORDER_CATEGORY') {
+    const scope=String(op.scope||'women'),cats=rosterCats(s,scope);
+    const index=cats.findIndex(c=>c.id===String(op.categoryId||''));
+    requireRule(index>=0,'UNKNOWN_CATEGORY');
+    const target=op.direction==='up'?index-1:index+1;
+    requireRule(target>=0&&target<cats.length,'CATEGORY_REORDER_EDGE');
+    const [moved]=cats.splice(index,1);cats.splice(target,0,moved);
+    reindexCategories(s,scope);
+    result={scope,categoryId:moved.id,order:moved.order};
+  } else if(op.type==='PLAYER_SET_MEMBER_CATEGORY') {
+    const scope=String(op.scope||'women');
+    const personRef=id(op.personRef);
+    const categoryId=op.categoryId===null||op.categoryId===undefined?null:String(op.categoryId);
+    assignMemberCategory(s,scope,personRef,categoryId);
+    result={scope,personRef,categoryId};
+  } else if(op.type==='PLAYER_SET_CATEGORY_MEMBERS') {
+    const scope=String(op.scope||'women'),cats=rosterCats(s,scope);
+    const cat=cats.find(c=>c.id===String(op.categoryId||''));
+    requireRule(Boolean(cat),'UNKNOWN_CATEGORY');
+    requireRule(Array.isArray(op.memberIds)&&op.memberIds.length<=100,'INVALID_TEXT');
+    const pool=categoryPool(s,scope),wanted=[...new Set(op.memberIds.map(x=>id(x)))];
+    requireRule(wanted.every(pid=>Boolean(pool[pid])),'UNKNOWN_PERSON');
+    for(const pid of [...(cat.memberIds||[])])if(!wanted.includes(pid))dropMemberFromCategories(s,scope,pid);
+    for(const pid of wanted)assignMemberCategory(s,scope,pid,cat.id);
+    cat.memberIds=wanted;
+    result={scope,categoryId:cat.id,count:wanted.length};
+  } else if(op.type==='PLAYER_EDIT_RELATION') {
+    // rc.59 §7：因果档案编辑。年龄跨 18 的女性不在这里直接改，必须走晋升确认（PROMOTION_REQUIRED）。
+    const r=(s.relations||{})[String(op.personRef||'')];
+    requireRule(Boolean(r),'UNKNOWN_PERSON');
+    const patch=op.patch&&typeof op.patch==='object'?op.patch:{};
+    const next={...r};
+    if(Object.hasOwn(patch,'gender'))next.gender=['male','female','other'].includes(patch.gender)?patch.gender:r.gender;
+    if(Object.hasOwn(patch,'age'))next.age=integer(Number(patch.age),0,120);
+    requireRule(!(next.gender==='female'&&next.age>=18),'PROMOTION_REQUIRED');
+    for(const [key,max] of [['name',50],['relationshipLabel',12],['addressing',20],['occupation',100],['appearance',500],['body',500],['recentGoal',200],['relationshipNotes',1500],['knownFacts',1200],['currentClothes',500],['currentPose',500],['currentAction',500],['currentExpression',500],['currentMood',500],['currentThought',300]]){
+      if(Object.hasOwn(patch,key))next[key]=text(String(patch[key]??''),max,key!=='name'&&key!=='relationshipLabel');
+    }
+    if(Object.hasOwn(patch,'birthday'))next.birthday=birthdayOf(patch.birthday);
+    if(Object.hasOwn(patch,'personalityTags'))next.personalityTags=(Array.isArray(patch.personalityTags)?patch.personalityTags:[]).slice(0,6).map(x=>text(x,12)).filter(Boolean);
+    for(const [key,min,max] of [['heightCm',40,230],['weightKg',3,250]]){
+      if(!Object.hasOwn(patch,key))continue;
+      const raw=patch[key],n=raw===null||raw===undefined||raw===''?null:Number(raw);
+      requireRule(n===null||(Number.isFinite(n)&&n>=min&&n<=max),'INVALID_BASIC_PROFILE');
+      next[key]=n===null?null:Math.round(n*10)/10;
+    }
+    s.relations[r.id]=relationRecord(next);
+    s.facts['relation_edited:'+r.id]={type:'PLAYER_EDIT_RELATION',revision:s.meta.revision+1};
+    result={personRef:r.id,age:s.relations[r.id].age,gender:s.relations[r.id].gender};
+  } else if(op.type==='PLAYER_PROMOTE_RELATION') {
+    const promoted=promoteRelation(s,String(op.personRef||''),op.age);
+    result={...promoted,promoted:true};
+  } else if(op.type==='PLAYER_HIDE_RELATION') {
+    const r=(s.relations||{})[String(op.personRef||'')];
+    requireRule(Boolean(r),'UNKNOWN_PERSON');
+    r.trackingState='HIDDEN';
+    if(Array.isArray(s.scene.presentRelationIds))s.scene.presentRelationIds=s.scene.presentRelationIds.filter(x=>x!==r.id);
+    result={personRef:r.id,hidden:true};
+  } else if(op.type==='PLAYER_RESTORE_RELATION') {
+    const r=(s.relations||{})[String(op.personRef||'')];
+    requireRule(Boolean(r),'UNKNOWN_PERSON');
+    r.trackingState='RECORDED';
+    result={personRef:r.id,hidden:false};
   } else {
     const c=active(s,op.personRef);
     // rc.56b（方案 B §2.2）：玩家手动改称呼。走 applyOperation，进 operationHistory，删楼/换 swipe 不丢。
@@ -2399,14 +2652,17 @@ export function projection(s) {
   // 只有 _context 里出现 INTIMATE_SCENE_ACTIVE 令牌时才会把床戏白描挂进常驻提示词。
   const PRIVATE_LOC=/(公寓|平层|别墅|庄园|套房|汤屋|温泉|酒店|主卧|卧室|游艇舱|包厢|府邸|私宅)/;
   const presentChars=(s.scene.presentCharacterIds||[]).map(pid=>s.characters[pid]).filter(c=>c&&tracked(c));
+  // rc.59 §5.2：只要现场有任意「因果」人物，就形成天然隔离锁，绝不触发亲密场景。
+  const presentRels=(s.scene.presentRelationIds||[]).map(rid=>s.relations?.[rid]).filter(r=>r&&r.trackingState==='RECORDED');
+  const hasAnyPresentRelation=presentRels.length>0;
   const maxArousal=presentChars.reduce((m,c)=>Math.max(m,Number(c.arousal)||0),0);
   const privateHere=PRIVATE_LOC.test(String(s.scene.location||''));
-  const intimateActive=maxArousal>=25||(privateHere&&presentChars.some(c=>(Number(c.affection)||0)>=40||(Number(c.corruption)||0)>=40));
+  const intimateActive=!hasAnyPresentRelation&&(maxArousal>=25||(privateHere&&presentChars.some(c=>(Number(c.affection)||0)>=40||(Number(c.corruption)||0)>=40)));
   const LIGHT_PHYSIO=new Set(['cycle','pregnancy','virgin','bodyScent','chestDetail','traits']);
   const physioFor=c=>{const p=clone(c.physiology);if(intimateActive)return p;const out={};for(const k of Object.keys(p))if(LIGHT_PHYSIO.has(k))out[k]=p[k];return out;};
   // rc.41：多人同场且不在亲密戏时，档案类长文（九大档案、私密细节、底线）一律不重复挂载，
   // 给模型留出输出余量，避免尾部 <UpdateVariable> 被 max_tokens 截断。
-  const crowdScene=presentChars.length>=2&&!intimateActive;
+  const crowdScene=(presentChars.length+presentRels.length)>=2&&!intimateActive;
   const ledgerByFact=new Map(Object.values(s.finance.ledger).map(l=>[l.eventId,l]));
   const pendingBasicProfiles=Object.values(s.characters).filter(c=>tracked(c)).map(c=>{
     const missing=['beautyScore','personalityTags','appearance','body','heightCm','weightKg','bustCm','waistCm','hipCm','shoeSizeEu'].filter(k=>c[k]==null||c[k]===''||Array.isArray(c[k])&&!c[k].length);
@@ -2424,6 +2680,14 @@ export function projection(s) {
     return c.starred?{...base,relationshipLabel:c.relationshipLabel,affection:c.affection,corruption:c.corruption??0,recentGoal:c.recentGoal??'',hiddenScar:c.hiddenScar??'',starred:true,offscreen:c.offscreen}:base;
   };
   const characters=Object.fromEntries(Object.values(s.characters).map(c=>[c.id,view(c)]));
+  // rc.59 §5.1：因果人物在场才带生活化细节，离场只留极简索引；rosterCategories 整块不投影。
+  const relationView=r=>{
+    const base={id:r.id,name:r.name,gender:r.gender,age:r.age,aliases:r.aliases,trackingState:r.trackingState};
+    if(r.trackingState!=='RECORDED')return base;
+    if(!s.scene.presentRelationIds?.includes(r.id))return {...base,relationshipLabel:r.relationshipLabel};
+    return {...base,relationshipLabel:r.relationshipLabel,addressing:r.addressing,occupation:r.occupation,personalityTags:r.personalityTags,appearance:r.appearance,body:r.body,heightCm:r.heightCm,weightKg:r.weightKg,recentGoal:r.recentGoal,relationshipNotes:r.relationshipNotes,knownFacts:r.knownFacts,currentClothes:r.currentClothes,currentPose:r.currentPose,currentAction:r.currentAction,currentExpression:r.currentExpression,currentMood:r.currentMood,currentThought:r.currentThought,nonRomantic:true};
+  };
+  const relations=Object.fromEntries(Object.values(s.relations||{}).map(r=>[r.id,relationView(r)]));
   // Top-level to-do list so the model cannot miss off-stage starred women.
   const starredOffscreenIds=Object.values(s.characters).filter(c=>tracked(c)&&c.starred&&!s.scene.presentCharacterIds.includes(c.id)).map(c=>c.id);
   // rc.34 / rc.35：主角异能、超现实奇物、今日日程、背包待用券（为空一律省略，零冗余 token）
@@ -2465,7 +2729,7 @@ export function projection(s) {
       ...(granted?{preGrantedAsset:{assetId:granted.assetId,kind:granted.kind,name:granted.name,bookValueYuan:formatYuanReadable(granted.bookValueCents),alreadyInFinanceAssets:true}}:{}),
       directive:'【终极愿望强制当轮兑现】玩家已消耗虹阶『终端最终愿望』并许下上述愿望。本轮正文必须在1句以内写完终端黑屏金字锁定指令，随后立即在当前轮次内把愿望转化为已发生、已交割的现实结果与在场人物的震撼反应！严禁只写到『终端问你想要什么』就结束，严禁拖延到下一轮。若preGrantedAsset非空，代表脚本已将该顶奢资产免款记入玩家名下，正文直接写产权/钥匙交接与现场体验，无需重复提交ASSET_GRANT；若涉及破局或亲密互动，同轮正常提交高分BEHAVIOR。'};
   })():null;
-  return {schemaVersion:3,revision:s.meta.revision,starredOffscreenIds,...(presentChars.length>=2?{presentThoughtIds:presentChars.map(c=>c.id)}:{}),user:{...s.user,cashYuan:formatYuanReadable(s.user.cashCents),wealthTier:wealthTier(tierBasis(s)),pendingProfileFields:['heightCm','weightKg','shoeSizeEu'].filter(k=>s.user[k]==null)},scene:{...s.scene,...(intimateActive?{intimateStage:'INTIMATE_SCENE_ACTIVE'}:{})},characters,pendingBasicProfiles,
+  return {schemaVersion:3,revision:s.meta.revision,starredOffscreenIds,...(presentChars.length>=2?{presentThoughtIds:presentChars.map(c=>c.id)}:{}),user:{...s.user,cashYuan:formatYuanReadable(s.user.cashCents),wealthTier:wealthTier(tierBasis(s)),pendingProfileFields:['heightCm','weightKg','shoeSizeEu'].filter(k=>s.user[k]==null)},scene:{...s.scene,...(intimateActive?{intimateStage:'INTIMATE_SCENE_ACTIVE'}:{})},characters,relations,pendingBasicProfiles,
     ...(mustDepictUsedItems.length?{mustDepictUsedItems}:{}),...(activeTerminalWish?{activeTerminalWish}:{}),...(pendingAbilityUses.length?{pendingAbilityUses}:{}),
     ...(incomingPing?{incomingPing}:{}),
     ...(userAbilities.length?{userAbilities}:{}),...(bagSurrealItems.length?{bagSurrealItems}:{}),

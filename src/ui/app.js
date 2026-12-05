@@ -33,7 +33,7 @@ let contactToken=0;
 // rc.33：AI 补全返回的 hiddenScar 不进表单（保持知识边界），用内存暂存到保存那一刻。
 let pendingHiddenScar='';
 let reviewedUpdate=null,calendarOpen=false,calendarMonth='',selectedDate='';
-let api=null,view=null,tab='scene',detail=null,section=null,privateSection=null,settings=false,hidden=false,assetTab='ALL',folded=true,expanded=new Set(),sceneSection=new Map(),seen=new Set(),imageCache={},currentMedia='',modalReturn=null,lastSignature='',activeChat='',dragged=false,dragCancel=null,pendingOperation=null,draft=null,step=0,preview=false,unsubscribe=null,toastTimer=null,fxTimer=null,buildTimer=null,buildingProfile=false,binderOpen=false,binderFilter='all',expandedStacks=new Set();
+let api=null,view=null,tab='scene',detail=null,section=null,privateSection=null,settings=false,hidden=false,assetTab='ALL',folded=true,expanded=new Set(),sceneSection=new Map(),seen=new Set(),imageCache={},currentMedia='',modalReturn=null,lastSignature='',activeChat='',dragged=false,dragCancel=null,pendingOperation=null,draft=null,step=0,preview=false,unsubscribe=null,toastTimer=null,fxTimer=null,buildTimer=null,buildingProfile=false,binderOpen=false,binderFilter='all',expandedStacks=new Set(),rosterTab='women',collapsedCats=new Set(),relDetail=null,dismissedPromos=new Set();
 // rc.46：项圈工坊路由（'choker' | null），与卡册/日历同范式，走手机内全屏页；印记工坊已迁入独立全屏 iframe。
 let workshopOpen=null,workshopUi=null;
 // rc.50：TOY·LINK 子页的 tick 订阅与重绘。tick 只走局部更新，重绘时保留 .tl-scroll 位置。
@@ -82,7 +82,7 @@ function wsConfirm(title,body,attr,value,okLabel){
   showModal(`<h3>${esc(title)}</h3><p>${esc(body)}</p>
     <div class="row"><button class="btn secondary" data-act="cancel">${esc(WHEEL_COPY.bag.common.undoBtnCancel)}</button><button class="btn" ${attr}="${esc(value)}">${esc(okLabel)}</button></div>`);
 }
-const defaultDraft=()=>({name:'',age:24,beautyScore:60,prowessScore:70,genitals:{length:'18cm',girth:'4.8cm',traits:'形态饱满挺拔，青筋分明，热度惊人'},gender:'',appearance:'',body:'',occupation:'',background:'',startDate:'2026-01-05',startTime:'09:00',weather:'晴',initialCashCents:1000000,city:'云澜市',currentLocation:'江城区·公寓',workLifeDescription:'',initialAssets:[],contacts:[]});
+const defaultDraft=()=>({name:'',age:24,beautyScore:60,prowessScore:70,genitals:{length:'18cm',girth:'4.8cm',traits:'形态饱满挺拔，青筋分明，热度惊人'},gender:'',appearance:'',body:'',occupation:'',background:'',startDate:'2026-01-05',startTime:'09:00',weather:'晴',initialCashCents:1000000,city:'云澜市',currentLocation:'江城区·公寓',workLifeDescription:'',initialAssets:[],contacts:[],relations:[]});
 function notify(t){$('toast').textContent=t;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3500);}
 // rc.56-formA：聚焦到出问题的字段——先切到它所属的那一步，再 focus + 平滑滚到视口中间（方案 §2.2 提交拦截行）。
 function focusSetupField(field){
@@ -599,7 +599,7 @@ function wizard(){fieldOptionsUI.close();
   if(preview){body=`<h2 class="sec-title">确认你的起点</h2><p>${esc(d.name)}，${esc(d.age)}岁 · ${esc(d.city)}</p><p>初始现金 <b>${yuan(d.initialCashCents)}</b> · 已有资产 ${d.initialAssets.length} 项 · 初始熟人 ${d.contacts.length} 位</p><p class="notice">开始后将保存这次开局，并从你的设定展开故事。初始熟人缺失的简易资料会随开场正文一起补齐，九大档案可在人物详情中手动建档。</p><div class="card" style="margin:12px 0"><div class="settingrow" style="border-bottom:0;padding:2px 0 8px"><div><b>随机头像</b><div class="muted">开局起为新认识的女性自动配一张脸</div></div><div class="choice-row" role="group" aria-label="是否启用随机头像"><button type="button" class="chip ${view?.prefs?.randomAvatar!==false?'on':''}" data-setup-random-avatar="on" aria-pressed="${view?.prefs?.randomAvatar!==false}">开启（推荐）</button><button type="button" class="chip ${view?.prefs?.randomAvatar===false?'on':''}" data-setup-random-avatar="off" aria-pressed="${view?.prefs?.randomAvatar===false}">关闭</button></div></div><p class="notice" style="margin:0"><b>开启</b>：按颜值从图库随机配一张脸，配好后固定不变，第一次看图要联网。<br><b>关闭</b>：显示姓名首字，可以自己上传头像。<br>进游戏后可以在「终端设置」里改。</p></div><details><summary>查看完整设定</summary><pre style="white-space:pre-wrap;font:inherit">${esc(setupSummary(d))}</pre></details>`;}
   else if(step===0)body=`<div class="opening-presets" role="group" aria-label="开局预设">${openingPresets.map(p=>`<button type="button" class="mini-btn ${d.openingPresetId===p.id?'selected':''}" data-opening-preset="${p.id}" aria-pressed="${d.openingPresetId===p.id}"><b>${p.label}</b><small>${yuan(p.cashYuan*100)}</small></button>`).join('')}</div><p class="notice">一键填写其他设定、资产与熟人，姓名和年龄保留；填写后仍可修改。带下拉建议的输入框点击即可选用预设词条。</p><h2 class="sec-title">你是谁？</h2><p class="sub">从你的名字开始，定义自己的都市人生。</p><div class="form-row">${field('姓名','name',d.name,{required:true,placeholder:'输入你的名字（如：陆时行、陈默）'})}${field('年龄','age',d.age,{type:'number',min:18,max:80,required:true,placeholder:'18–80 整数（如：24）'})}</div><div class="form-row">${field('性别','gender',d.gender,{required:true,placeholder:'如：男（点击可选，或自由填写）'})}${field('职业','occupation',d.occupation,{required:true,placeholder:'当前身份或行业（如：独立建筑师、投行合伙人）'})}</div><div class="form-row">${field('身高（CM，选填）','heightCm',d.heightCm??'',{type:'number',min:140,max:230,placeholder:'可留空，由模型自动补全（如：183）'})}${field('体重（KG，选填）','weightKg',d.weightKg??'',{type:'number',min:35,max:200,placeholder:'可留空，由模型自动补全（如：75）'})}</div>${field('鞋码（欧码，选填）','shoeSizeEu',d.shoeSizeEu??'',{type:'number',min:34,max:52,placeholder:'可留空，由模型自动补全（如：43）'})}${beautyControl(d.beautyScore)}${prowessControl(d.prowessScore??70)}<div class="form-row">${field('性器长度','_gen_length',d.genitals?.length||'18cm',{placeholder:'带单位（如：18cm、20cm）'})}${field('性器粗度','_gen_girth',d.genitals?.girth||'4.8cm',{placeholder:'直径或周长（如：4.8cm、5.2cm）'})}</div>${genitalTraits(d.genitals?.traits||'')}${field('外貌与气质','appearance',d.appearance,{area:true,required:true,placeholder:'写发型五官、穿衣风格与给人的第一印象（如：黑色短发利落，鼻梁高挺，常戴金丝半框眼镜，眼神沉稳内敛）'})}${field('身材','body',d.body,{area:true,required:true,placeholder:'写体型骨架与锻炼痕迹（如：宽肩窄腰体型匀称，常年游泳保持着紧实流畅的胸腹肌理）'})}${field('背景经历','background',d.background,{area:true,required:true,placeholder:'写来云澜市的经历、目前的经济境遇与人生念想（如：在云澜市打拼三年的青年设计师，刚独立接手工作室，渴望在东岸站稳脚跟）'})}`;
   else if(step===1)body=`<h2 class="sec-title">选择生活的起点</h2><p class="sub">初始现金与你们未来的专属奖池分别计算。</p><div class="field"><label>初始现金（元）</label><div class="choice-row" role="group" aria-label="初始现金">${cashOptions.map(n=>`<button type="button" class="chip ${d.initialCashCents===n*100?'on':''}" data-cash="${n}" aria-pressed="${d.initialCashCents===n*100}">${yuan(n*100)}</button>`).join('')}</div></div><p class="notice">开局城市：云澜市</p>${field('当前地点','currentLocation',d.currentLocation,{required:true,placeholder:'格式：城区·具体场所（如：江城区·翠湖公寓客厅、东岸商业区·写字楼下咖啡座）'})}${field('工作与生活','workLifeDescription',d.workLifeDescription,{area:true,placeholder:'写日常作息、工作节奏与闲暇爱好（如：平时居家画图办公，周末喜欢逛独立书店、健身或约熟人小酌）'})}<div class="form-row">${field('起始日期','startDate',d.startDate,{type:'date',required:true,placeholder:'YYYY-MM-DD（如：2026-01-05）'})}${field('起始时间','startTime',d.startTime,{type:'time',required:true,placeholder:'HH:mm（如：09:00）'})}</div>${field('天气','weather',d.weather,{placeholder:'写天气与体感（如：晴，微风、雨后初霁，空气微凉）'})}<div class="section-head"><h3>已有资产</h3><button class="mini-btn" data-act="add-asset">＋ 登记资产</button></div>${d.initialAssets.map(a=>`<div class="person-preview"><b>${esc(a.name)}</b><span>${yuan(a.bookValueCents)} · ${esc(a.ownershipNote)}<br>${esc(assetDescription(a))}</span><div class="choice-row"><button class="mini-btn" data-edit-asset="${esc(a.assetId)}">编辑</button><button class="mini-btn" data-remove-asset="${esc(a.assetId)}">移除</button></div></div>`).join('')||'<p class="notice">开局资产按既有财产登记，不形成新的收入或支出。</p>'}`;
-  else body=`<h2 class="sec-title">生活里熟悉的人</h2><p class="sub">可不添加。只有当下同场景的人才会显示在「此刻」。</p>${d.contacts.map(c=>`<div class="person-preview"><b>${esc(c.name)} · ${c.age}岁</b><span>${esc(c.relationshipLabel)} · 好感 ${c.affection} · ${c.present?'此刻在场':'暂不在场'}</span><div class="choice-row"><button class="mini-btn" data-edit-contact="${esc(c.id)}">编辑</button><button class="mini-btn" data-remove-contact="${esc(c.id)}">移除</button></div></div>`).join('')}<div class="field"><label for="setupContactPreset">预设熟人</label><select id="setupContactPreset" data-contact-preset-picker><option value="">选择人物后编辑资料…</option>${contactPresets.map(p=>`<option value="${esc(p.presetId)}">${esc(p.label)} · ${p.age}岁 · ${esc(p.occupation)}</option>`).join('')}</select></div><button class="btn secondary full" data-act="add-contact">＋ 添加初始熟人</button><p class="notice">每位正式熟人的奖池从零累积，实际消费与重要互动会形成待领奖励。最多20位，缺失的简易资料随开场正文补齐，九大档案按需手动建档。</p>`;
+  else body=`<h2 class="sec-title">生活里熟悉的人</h2><p class="sub">可不添加。只有当下同场景的人才会显示在「此刻」。</p>${d.contacts.map(c=>`<div class="person-preview"><b>${esc(c.name)} · ${c.age}岁</b><span>${esc(c.relationshipLabel)} · 好感 ${c.affection} · ${c.present?'此刻在场':'暂不在场'}</span><div class="choice-row"><button class="mini-btn" data-edit-contact="${esc(c.id)}">编辑</button><button class="mini-btn" data-remove-contact="${esc(c.id)}">移除</button></div></div>`).join('')}<div class="field"><label for="setupContactPreset">预设熟人</label><select id="setupContactPreset" data-contact-preset-picker><option value="">选择人物后编辑资料…</option>${contactPresets.map(p=>`<option value="${esc(p.presetId)}">${esc(p.label)} · ${p.age}岁 · ${esc(p.occupation)}</option>`).join('')}</select></div><button class="btn secondary full" data-act="add-contact">＋ 添加初始熟人</button><p class="notice">每位正式熟人的奖池从零累积，实际消费与重要互动会形成待领奖励。最多20位，缺失的简易资料随开场正文补齐，九大档案按需手动建档。</p><div class="section-head"><h3>${esc(RROSTER.setupRelHead)}</h3><span class="muted">${(d.relations||[]).length} 位</span></div><p class="notice">${esc(RROSTER.setupRelSub)}</p>${(d.relations||[]).map(r=>`<div class="person-preview"><b>${esc(r.name)} · ${esc(r.age)}岁 · ${esc(r.gender==='female'?'女':r.gender==='male'?'男':'其他')}</b><span>${esc(r.relationshipLabel||'')}${r.occupation?' · '+esc(r.occupation):''} · ${r.present?'此刻在场':'暂不在场'}</span><div class="choice-row"><button class="mini-btn" data-edit-relation-setup="${esc(r.id)}">编辑</button><button class="mini-btn" data-remove-relation="${esc(r.id)}">移除</button></div></div>`).join('')}<button class="btn secondary full" data-act="add-relation">${esc(RROSTER.setupRelBtnAdd)}</button>`;
   // rc.56-formA（方案 §4.4 / §6）：旧草稿在别的步骤存在非法项时，顶部给一条提醒 +「去修改」。
   const firstIssue=findFirstDraftIssue(d);
   const banner=firstIssue&&firstIssue.step!==step?`<div class="draft-warn-banner" role="alert"><span>${esc(DRAFT_WARN_TEXT)}</span><button type="button" class="mini-btn" data-act="jump-first-error">${esc(DRAFT_WARN_BTN)}</button></div>`:'';
@@ -677,6 +677,14 @@ function addressingForm(personRef){
   const yuanVal=existing?String(Math.round((existing.bookValueCents||0)/100)):'0';
   showModal(`<h3>${existing?'编辑已有资产':'登记已有资产'}</h3><div class="field"><label for="a_kind">类别</label><select id="a_kind">${[['HOUSE','房产'],['CAR','座驾'],['BUSINESS','产业（商铺／股权／公司／会所）'],['YACHT_JET','游艇专机'],['LUXURY','奢品（名表／珠宝／箱包）'],['COLLECTIBLE','藏品（名画／古董／名酒）'],['OTHER','其他']].map(([k,label])=>`<option value="${k}" ${kind===k?'selected':''}>${label}</option>`).join('')}</select></div>${field('名称','a_name',existing?.name||'',{placeholder:'如：翠湖公寓两居室、保时捷911、百达翡丽鹦鹉螺'})}${field('估值（元）','a_value',yuanVal,{placeholder:'支持数字或带万/亿（如：1500000 或 150万）'})}${field('位置／存放地点','a_note',existing?.locationNote||'',{placeholder:'如：江城区临江住宅区、住宅地下车库、本人随身佩戴'})}${field('简易描述（50字内）','a_description',existing?.description||'',{area:true,placeholder:'写核心规格与亮点（如：约180㎡南向江景平层，胡桃木精装带私人车位；留空将自动生成）'})}<p class="notice">描述写核心亮点即可：房产写面积与地段，座驾写型号与内饰，奢品与藏品写材质与来历。留空会按资产设定补全。</p>${field('产权说明','a_owner',existing?.ownershipNote||'本人全额所有，无债务',{placeholder:'如：本人全额所有，无债务'})}<p class="notice">本版登记本人全额拥有的资产；份额与负债暂不计入。</p>${rowButtons(existing?'保存修改':'登记','save-asset')}`);
 }
+// rc.59 §3.3：开局「初始因果」精简弹窗。不含好感/堕落/颜值/三围/私密字段。
+let editingRelationId=null;
+function setupRelationForm(relId=''){
+  editingRelationId=relId||null;
+  const r=(draft.relations||[]).find(x=>x.id===relId)||{name:'',gender:'male',age:10,birthday:'',relationshipLabel:'',addressing:'',occupation:'',personalityTags:'',appearance:'',body:'',recentGoal:'',knownFacts:'',present:true};
+  const genderOpt=(v,label)=>`<option value="${v}" ${r.gender===v?'selected':''}>${label}</option>`;
+  showModal(`<h3>${esc(relId?RROSTER.setupRelModalEdit:RROSTER.setupRelModalAdd)}</h3><div class="field"><label for="f_sr_brief">一句话描述（可选）</label><div class="row" style="justify-content:flex-start"><input id="f_sr_brief" placeholder="如：10 岁的女儿，读小学四年级" style="flex:1"><button type="button" class="mini-btn" data-act="rel-ai">${esc(RROSTER.setupRelAiBtn)}</button></div></div><p class="muted" id="relAiStatus">${esc(RROSTER.setupRelAiHint)}</p><div class="form-row">${field('姓名','sr_name',r.name,{required:true})}<div class="field"><label for="f_sr_gender">性别</label><select id="f_sr_gender">${genderOpt('male',RROSTER.relGenderMale)}${genderOpt('female',RROSTER.relGenderFemale)}${genderOpt('other',RROSTER.relGenderOther)}</select></div></div><div class="form-row">${field('年龄（0–120）','sr_age',r.age,{type:'number',min:0,max:120})}${field('生日（MM-DD，选填）','sr_birthday',r.birthday||'',{maxlength:5,placeholder:'如：06-15'})}</div>${field('与你的关系','sr_label',r.relationshipLabel,{placeholder:'如：女儿、亲妹妹、发小、生意伙伴'})}${field('对你的称呼','sr_addressing',r.addressing||'',{placeholder:'如：爸爸、哥、老陆'})}${field('身份/职业','sr_occupation',r.occupation||'',{placeholder:'如：小学四年级、高二学生、建筑师'})}${field('性格标签','sr_tags',r.personalityTags||'',{placeholder:'顿号或逗号分隔，最多 6 个'})}${field('外貌','sr_appearance',r.appearance||'',{area:true})}${field('体型','sr_body',r.body||'',{area:true})}${field('近期目标','sr_goal',r.recentGoal||'',{area:true})}${field('已知设定','sr_notes',r.knownFacts||'',{area:true})}<label class="settingrow" style="border-bottom:0"><span>${esc(RROSTER.setupRelPresent)}</span><input type="checkbox" id="f_sr_present" ${r.present?'checked':''}></label><div class="field-msg field-error" id="relErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="save-relation">保存</button></div>`);
+}
 function contactForm(presetId='',contactId=null){contactToken+=1;editingContactId=contactId;pendingHiddenScar='';showModal(`<h3>${contactId?'编辑初始熟人':'添加初始熟人'}</h3>
 <div class="field"><label for="contactPreset">预设人物</label><select id="contactPreset" data-contact-preset-edit><option value="">自由填写</option>${contactPresets.map(p=>`<option value="${esc(p.presetId)}">${esc(p.label)}</option>`).join('')}</select></div>
 <div class="field"><label for="f_c_brief">一句话描述角色</label><textarea id="f_c_brief" data-field="c_brief" rows="3" maxlength="400" placeholder="一句话描述角色（比如：高冷毒舌的富家千金发小，23岁，平时爱损我其实偷偷在意我…）"></textarea></div>
@@ -730,8 +738,8 @@ function image(pid,slot,alt){
 }
 function avatar(c){return `<div class="avatar">${image(c.id,'avatar',c.name)||esc(c.name.slice(0,1))}</div>`;}
 // rc.39 追加：TOY·LINK 呼出状态（扩展没有 isOpen 时用它兜底），切聊天时复位。
-const screens=createScreens({data:()=>({view,expanded,section,privateSection,assetTab,mineExpanded,consumptionPage,calendarMonth,selectedDate,sceneSectionByChar:sceneSection,binderFilter,expandedStacks,workshopUi}),esc,yuan,image,avatar});
-const sceneScreen=()=>screens.scene(),womenScreen=()=>screens.women(),detailScreen=c=>screens.detail(c),mineScreen=()=>screens.mine(),wealthScreen=()=>screens.wealth(),wheelScreen=()=>screens.wheelHub(),settingsScreen=()=>screens.settings(),hiddenScreen=()=>screens.hidden();
+const screens=createScreens({data:()=>({view,expanded,section,privateSection,assetTab,mineExpanded,consumptionPage,calendarMonth,selectedDate,sceneSectionByChar:sceneSection,binderFilter,expandedStacks,workshopUi,rosterTab,collapsedCats,dismissedPromos}),esc,yuan,image,avatar});
+const sceneScreen=()=>screens.scene(),womenScreen=()=>screens.roster(),relationScreen=()=>screens.relationDetail(view.state.relations[relDetail]),detailScreen=c=>screens.detail(c),mineScreen=()=>screens.mine(),wealthScreen=()=>screens.wealth(),wheelScreen=()=>screens.wheelHub(),settingsScreen=()=>screens.settings(),hiddenScreen=()=>screens.hidden();
 // rc.46：跨页「本轮待生效」横条 —— 玩家在任何页都能一眼看到本轮挂了什么引导词，点一下就撤销。
 function pendingOpsBar(){
   const s=view?.state;
@@ -770,11 +778,13 @@ function phone(){
   const old=$('phoneScreen')?.scrollTop || 0;
   const isBottom=view.prefs.displayDock==='bottom';
   document.body.classList.toggle('is-bottom-dock',isBottom);
-  const title=workshopOpen?(workshopOpen==='toylink-lite'?WHEEL_COPY.workshop.toylinkLite.title:WHEEL_COPY.workshop.choker.title):calendarOpen?'日历':binderOpen?WHEEL_COPY.wheels.hub.binderTitle:hidden?'已隐藏人物':settings?'终端设置':detail?'人物档案':({scene:WHEEL_COPY.nav.scene,women:WHEEL_COPY.nav.women,mine:WHEEL_COPY.nav.mine,wealth:WHEEL_COPY.nav.wealth,wheel:WHEEL_COPY.nav.wheel}[tab]);
-  const body=workshopOpen?screens.workshop(workshopOpen):calendarOpen?screens.calendar():binderOpen?screens.binder():hidden?hiddenScreen():settings?settingsScreen():detail&&woman(detail)?detailScreen(woman(detail)):tab==='scene'?sceneScreen():tab==='women'?womenScreen():tab==='wealth'?wealthScreen():tab==='wheel'?wheelScreen():mineScreen();
-  const tabs=[['scene','⌂',WHEEL_COPY.nav.scene],['women','♡',WHEEL_COPY.nav.women],['mine','▣',WHEEL_COPY.nav.mine],['wealth','◈',WHEEL_COPY.nav.wealth],['wheel','✦',WHEEL_COPY.nav.wheel]];
+  // rc.59：名册页顶栏用「名册」，因果详情用「因果档案」（与原型一致）。
+  const title=workshopOpen?(workshopOpen==='toylink-lite'?WHEEL_COPY.workshop.toylinkLite.title:WHEEL_COPY.workshop.choker.title):calendarOpen?'日历':binderOpen?WHEEL_COPY.wheels.hub.binderTitle:hidden?'已隐藏人物':settings?'终端设置':relDetail&&view.state.relations?.[relDetail]?WHEEL_COPY.roster.relDetailTitle:detail?'人物档案':({scene:WHEEL_COPY.nav.scene,women:WHEEL_COPY.roster.navRoster,mine:WHEEL_COPY.nav.mine,wealth:WHEEL_COPY.nav.wealth,wheel:WHEEL_COPY.nav.wheel}[tab]);
+  const body=workshopOpen?screens.workshop(workshopOpen):calendarOpen?screens.calendar():binderOpen?screens.binder():hidden?hiddenScreen():settings?settingsScreen():relDetail&&view.state.relations?.[relDetail]?relationScreen():detail&&woman(detail)?detailScreen(woman(detail)):tab==='scene'?sceneScreen():tab==='women'?womenScreen():tab==='wealth'?wealthScreen():tab==='wheel'?wheelScreen():mineScreen();
+  // rc.59 §7.1：底栏第 2 个 Tab 显示「名册」（文案取自方案第 8 节），页内再分段切换「她们 / 因果」。
+  const tabs=[['scene','⌂',WHEEL_COPY.nav.scene],['women','♡',WHEEL_COPY.roster.navRoster],['mine','▣',WHEEL_COPY.nav.mine],['wealth','◈',WHEEL_COPY.nav.wealth],['wheel','✦',WHEEL_COPY.nav.wheel]];
   const wideNav=isBottom?`<div class="wide-nav" role="group" aria-label="终端导航">${tabs.map(([id,icon,name])=>`<button class="wide-tab ${tab===id?'active':''}" data-tab="${id}" aria-current="${tab===id?'page':'false'}"><span class="i" aria-hidden="true">${icon}</span>${name}</button>`).join('')}</div>`:'';
-  $('app').innerHTML=`<div class="phone${isBottom?' is-bottom-dock':''}" id="phone"><header class="phone-hd" id="phoneHandle"><div><b>${title}</b></div>${wideNav}${workshopOpen==='choker'?'':`<div class="hdbtns"><button class="roundbtn" data-act="settings" id="gear" aria-label="打开设置">⚙</button><button class="roundbtn" data-act="fold" id="fold" aria-label="${isBottom?'收起终端':'折叠手机'}">${isBottom?'−':'×'}</button></div>`}</header><main class="phone-screen" id="phoneScreen">${view.error?`<div class="error-note" role="status">${esc(view.error)}</div>`:''}${view.storageWarn&&!view.error?`<div class="cache-warn" role="status"><span>${esc(CACHE_COPY.warnBar)}</span><button type="button" class="cj-act" data-clear-cache>${esc(CACHE_COPY.warnBtn)}</button></div>`:''}${view.busy?'<p class="notice" role="status">正在记录这段故事……</p>':''}${pendingOpsBar()}${body}</main><nav class="bottom" aria-label="终端导航" ${settings||detail||hidden||calendarOpen||binderOpen||workshopOpen?'style="display:none"':''}>${tabs.map(([id,icon,name])=>`<button class="tab ${tab===id?'active':''}" data-tab="${id}" aria-current="${tab===id?'page':'false'}"><span class="i" aria-hidden="true">${icon}</span>${name}</button>`).join('')}</nav></div>`;
+  $('app').innerHTML=`<div class="phone${isBottom?' is-bottom-dock':''}" id="phone"><header class="phone-hd" id="phoneHandle"><div><b>${title}</b></div>${wideNav}${workshopOpen==='choker'?'':`<div class="hdbtns"><button class="roundbtn" data-act="settings" id="gear" aria-label="打开设置">⚙</button><button class="roundbtn" data-act="fold" id="fold" aria-label="${isBottom?'收起终端':'折叠手机'}">${isBottom?'−':'×'}</button></div>`}</header><main class="phone-screen" id="phoneScreen">${view.error?`<div class="error-note" role="status">${esc(view.error)}</div>`:''}${view.storageWarn&&!view.error?`<div class="cache-warn" role="status"><span>${esc(CACHE_COPY.warnBar)}</span><button type="button" class="cj-act" data-clear-cache>${esc(CACHE_COPY.warnBtn)}</button></div>`:''}${view.busy?'<p class="notice" role="status">正在记录这段故事……</p>':''}${pendingOpsBar()}${body}</main><nav class="bottom" aria-label="终端导航" ${settings||detail||relDetail||hidden||calendarOpen||binderOpen||workshopOpen?'style="display:none"':''}>${tabs.map(([id,icon,name])=>`<button class="tab ${tab===id?'active':''}" data-tab="${id}" aria-current="${tab===id?'page':'false'}"><span class="i" aria-hidden="true">${icon}</span>${name}</button>`).join('')}</nav></div>`;
   if(isBottom)syncBottomHeight();else{const standard=view.prefs.phoneSize==='standard';api.geometry?.({width:365,height:730,scale:standard?1:.82});}
   $('phoneScreen').scrollTop=old;if(!isBottom)bindDrag($('phoneHandle'),false);wireImages();loadMedia();playPending();
 }
@@ -946,6 +956,47 @@ function cacheClearModal(){
   if(!info.oldBranches){showModal(`<h3>${esc(CACHE_COPY.modalTitle)}</h3><p>${esc(CACHE_COPY.modalEmpty)}</p><div class="row"><button class="btn" data-act="cancel">${esc(CACHE_COPY.btnCancel)}</button></div>`);return;}
   showModal(`<h3>${esc(CACHE_COPY.modalTitle)}</h3><p>${esc(fill(CACHE_COPY.modalBody,{kb,oldCount:info.oldBranches}))}</p><div class="row"><button class="btn secondary" data-act="cancel">${esc(CACHE_COPY.btnCancel)}</button><button class="btn" data-confirm-clear-cache>${esc(CACHE_COPY.btnConfirm)}</button></div>`);
 }
+// ── rc.59 名册：双档案分类与「因果」档案的前端流程 ─────────────────────────
+const RCAT=WHEEL_COPY.rosterCategory, RROSTER=WHEEL_COPY.roster, REDIT=WHEEL_COPY.relationEdit;
+const scopeName=scope=>scope==='relations'?RROSTER.segRelations:RROSTER.segWomen;
+const catErrText=code=>({CATEGORY_NAME_EMPTY:RCAT.errEmpty,CATEGORY_NAME_TOO_LONG:RCAT.errTooLong,CATEGORY_NAME_RESERVED:RCAT.errReserved,CATEGORY_NAME_DUPLICATE:RCAT.errDuplicate,CATEGORY_LIMIT_REACHED:RCAT.errLimit})[code]||'';
+async function exclusive(op){const next=await api.action({operationId:uid(),expectedRevision:view.state.meta.revision,...op},view.lineage);view=next;return next;}
+function catsOf(scope){return [...(view.state.rosterCategories?.[scope]||[])].sort((a,b)=>(a.order??0)-(b.order??0));}
+function peopleOf(scope){return scope==='women'?Object.values(view.state.characters).filter(c=>c.trackingState==='RECORDED'):Object.values(view.state.relations||{}).filter(r=>r.trackingState==='RECORDED');}
+function showCatErr(code){const el=$('catErr');if(!el)return;const msg=catErrText(code)||'';el.hidden=!msg;el.textContent=msg;}
+function categoryCreateModal(scope){
+  const count=catsOf(scope).length;
+  showModal(`<h3>${esc(fill(RCAT.createModalTitle,{scopeName:scopeName(scope)}))}</h3><div class="field"><label for="catName">${esc(RCAT.createInputLabel)}</label><input id="catName" maxlength="12" placeholder="${esc(RCAT.createInputPh)}" autocomplete="off"></div><div class="roster-presets">${RCAT.createPresets.map(p=>`<button type="button" class="chip" data-cat-preset="${esc(p)}">${esc(p)}</button>`).join('')}</div><p class="muted" style="margin-top:8px">${esc(fill(RCAT.createCountHint,{count}))}</p><div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="cat-create-confirm">${esc(RCAT.btnCreateConfirm)}</button></div>`);
+  setTimeout(()=>$('catName')?.focus(),30);
+}
+function categoryRenameModal(scope,id){const cat=catsOf(scope).find(c=>c.id===id);if(!cat)return;
+  showModal(`<h3>${esc(RCAT.renameModalTitle)}</h3><div class="field"><label for="catName">${esc(RCAT.createInputLabel)}</label><input id="catName" maxlength="12" value="${esc(cat.name)}" autocomplete="off"></div><div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="cat-rename-confirm" data-cat-id="${esc(id)}">${esc(RCAT.btnRenameConfirm)}</button></div>`);
+}
+function categoryDeleteConfirm(scope,id){const cat=catsOf(scope).find(c=>c.id===id);if(!cat)return;
+  showModal(`<h3>${esc(fill(RCAT.deleteConfirmTitle,{name:cat.name}))}</h3><p>${esc(fill(RCAT.deleteConfirmBody,{count:(cat.memberIds||[]).length}))}</p><div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn danger" data-act="cat-delete-confirm" data-cat-id="${esc(id)}">${esc(RCAT.deleteConfirmBtn)}</button></div>`);
+}
+function categoryManageModal(scope){const cats=catsOf(scope),people=peopleOf(scope);
+  const rows=cats.map((c,i)=>`<div class="roster-manage-row"><div class="roster-manage-info"><b>${esc(c.name)}</b><small>${(c.memberIds||[]).filter(id=>people.some(p=>p.id===id)).length} 位</small></div><div class="roster-manage-acts"><button class="roster-group-btn" data-cat-move="${esc(c.id)}" data-cat-dir="up" ${i===0?'disabled':''} aria-label="${esc(RCAT.actMoveUp)}">↑</button><button class="roster-group-btn" data-cat-move="${esc(c.id)}" data-cat-dir="down" ${i===cats.length-1?'disabled':''} aria-label="${esc(RCAT.actMoveDown)}">↓</button><button class="roster-group-btn" data-cat-rename="${esc(c.id)}">${esc(RCAT.actRename)}</button><button class="roster-group-btn" data-cat-delete="${esc(c.id)}">${esc(RCAT.actDelete)}</button></div></div>`).join('');
+  showModal(`<h3>${esc(fill(RCAT.manageModalTitle,{scopeName:scopeName(scope)}))}</h3>${cats.length?`<div class="roster-manage-list">${rows}</div>`:`<p class="muted">${esc(RCAT.manageEmpty)}</p>`}<div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">关闭</button><button class="btn" data-act="cat-new-inline">${esc(RCAT.btnNewCategory)}</button></div>`);
+}
+function categoryMenuModal(scope,id){const cat=catsOf(scope).find(c=>c.id===id);if(!cat)return;
+  showModal(`<h3>${esc(cat.name)}</h3><div class="roster-menu-list"><button class="roster-menu-item" data-cat-members="${esc(id)}">${esc(RCAT.actMembers)}</button><button class="roster-menu-item" data-cat-rename="${esc(id)}">${esc(RCAT.actRename)}</button><button class="roster-menu-item" data-cat-move="${esc(id)}" data-cat-dir="up">${esc(RCAT.actMoveUp)}</button><button class="roster-menu-item" data-cat-move="${esc(id)}" data-cat-dir="down">${esc(RCAT.actMoveDown)}</button><button class="roster-menu-item danger" data-cat-delete="${esc(id)}">${esc(RCAT.actDelete)}</button></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button></div>`);
+}
+function categoryMembersModal(scope,id){const cat=catsOf(scope).find(c=>c.id===id);if(!cat)return;
+  const people=peopleOf(scope),cats=catsOf(scope),member=new Set(cat.memberIds||[]);
+  const rows=people.map(p=>{const other=cats.find(c=>c.id!==id&&(c.memberIds||[]).includes(p.id));
+    return `<label class="roster-member-row"><input type="checkbox" data-pid="${esc(p.id)}" ${member.has(p.id)?'checked':''}><span class="roster-member-main"><b>${esc(p.name)}</b><small>${esc(p.occupation||p.relationshipLabel||'')}</small></span>${other?`<span class="roster-member-cur">${esc(fill(RCAT.membersCurrentTag,{catName:other.name}))}</span>`:''}</label>`;}).join('');
+  showModal(`<h3>${esc(fill(RCAT.membersModalTitle,{name:cat.name}))}</h3><p class="muted">${esc(fill(RCAT.membersModalSub,{name:cat.name}))}</p>${people.length?`<div class="roster-member-list" id="catMembers">${rows}</div>`:`<p class="muted">${esc(RCAT.membersModalEmpty)}</p>`}<div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="cat-members-confirm" data-cat-id="${esc(id)}">${esc(RCAT.btnSaveMembers)}</button></div>`);
+}
+function categoryAssignModal(personRef){const scope=relDetail===personRef?'relations':'women';
+  const cat=catsOf(scope).find(c=>c.memberIds?.includes(personRef));
+  const opts=[`<button class="roster-menu-item" data-cat-assign-pick="" data-pid="${esc(personRef)}">${esc(RCAT.assignUncategorized)}</button>`,...catsOf(scope).map(c=>`<button class="roster-menu-item" data-cat-assign-pick="${esc(c.id)}" data-pid="${esc(personRef)}">${esc(c.name)}${cat?.id===c.id?' ✓':''}</button>`)].join('');
+  const p=peopleOf(scope).find(x=>x.id===personRef);
+  showModal(`<h3>${esc(fill(RCAT.assignModalTitle,{name:p?.name||''}))}</h3><div class="roster-menu-list">${opts}</div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="cat-new-inline">${esc(RCAT.assignCreateAndMove)}</button></div>`);
+}
+function relationForm(id){const r=view.state.relations?.[id];if(!r)return;
+  showModal(`<h3>${esc(fill(REDIT.relEditModalTitle,{name:r.name}))}</h3><p class="muted">${esc(REDIT.relEditModalNotice)}</p><div class="form-row">${field(REDIT.relEditLblAge,'rel_age',r.age,{type:'number',min:0,max:120})}${field(REDIT.relEditLblBirthday,'rel_birthday',r.birthday||'',{placeholder:REDIT.relEditPhBirthday})}</div>${field('与你的关系','rel_label',r.relationshipLabel||'')}${field('你对TA的称呼','rel_addressing',r.addressing||'')}${field('身份/职业','rel_occupation',r.occupation||'')}${field('外貌','rel_appearance',r.appearance||'',{area:true})}${field('体型','rel_body',r.body||'',{area:true})}${field('近期目标','rel_goal',r.recentGoal||'',{area:true})}${field('关系纪要','rel_notes',r.relationshipNotes||'',{area:true})}<div class="roster-err" id="catErr" hidden></div><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="rel-edit-confirm" data-rel-id="${esc(id)}">保存</button></div>`);
+}
 async function actions(e){const b=e.target.closest('button,[data-preview-image]');if(!b)return;try{
   if(b.id==='folded'){if(dragged)return;folded=false;if(view.prefs.displayDock==='bottom')api.preferences({dockExpanded:true});phone();return;}
   const d=b.dataset,a=d.act;
@@ -1025,6 +1076,47 @@ async function actions(e){const b=e.target.closest('button,[data-preview-image]'
   if(d.editAsset){collect();assetForm(d.editAsset);}
   if(d.editContact){contactForm('',d.editContact);}
   if(d.removeContact){draft.contacts=draft.contacts.filter(x=>x.id!==d.removeContact);saveDraft();wizard();}
+  // rc.59 开局「初始因果」
+  if(d.act==="add-relation"||d.addRelation){setupRelationForm();return;}
+  if(d.editRelationSetup){setupRelationForm(d.editRelationSetup);return;}
+  if(d.removeRelation){draft.relations=(draft.relations||[]).filter(x=>x.id!==d.removeRelation);saveDraft();wizard();return;}
+  if(d.act==='save-relation'){
+    const val=k=>($('f_sr_'+k)?.value||'').trim();
+    const gender=$('f_sr_gender')?.value||'male';
+    const age=Number(normalizeNumericInput(val('age')));
+    const name=val('name');
+    const err=text=>{const el=$('relErr');if(el){el.hidden=false;el.textContent=text;}};
+    if(!name){err('请填写姓名。');return;}
+    if(!Number.isInteger(age)||age<0||age>120){err(REDIT.relEditErrAge);return;}
+    const birthday=val('birthday');
+    if(birthday&&!/^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(birthday)){err(REDIT.relEditErrBirthday);return;}
+    if(gender==='female'&&age>=18){err(RROSTER.setupRelErrAdultFemale);return;}
+    const list=[...(draft.relations||[])];
+    if(!editingRelationId&&list.length>=20){err(RROSTER.setupRelErrLimit);return;}
+    const id=editingRelationId||'rel_'+uid();
+    const rec={id,name,gender,age,birthday:birthday||null,relationshipLabel:val('label')||'故交',addressing:val('addressing'),occupation:val('occupation'),
+      personalityTags:val('tags').split(/[、,，]/).map(x=>x.trim()).filter(Boolean).slice(0,6),
+      appearance:val('appearance'),body:val('body'),recentGoal:val('goal'),knownFacts:val('notes'),present:$('f_sr_present')?.checked===true};
+    draft.relations=editingRelationId?list.map(x=>x.id===editingRelationId?rec:x):[...list,rec];
+    editingRelationId=null;saveDraft();closeModal();wizard();return;
+  }
+  if(d.act==='rel-ai'){
+    const brief=($('f_sr_brief')?.value||'').trim();
+    const say=(t)=>{const el=$('relAiStatus');if(el)el.textContent=t;};
+    if(brief.length<2){say(RROSTER.setupRelAiHint);return;}
+    if(!api?.expandRelation){say('当前环境不支持模型补全，请手动填写。');return;}
+    say(RROSTER.setupRelAiBtn+'…');
+    try{
+      const filled=await api.expandRelation(brief);
+      const put=(k,v)=>{const el=$('f_sr_'+k);if(el&&v!=null&&v!=='')el.value=Array.isArray(v)?v.join('、'):String(v);};
+      put('name',filled.name);put('age',filled.age);put('birthday',filled.birthday);put('label',filled.relationshipLabel);
+      put('addressing',filled.addressing);put('occupation',filled.occupation);put('tags',filled.personalityTags);
+      put('appearance',filled.appearance);put('body',filled.body);put('goal',filled.recentGoal);put('notes',filled.notes);
+      if($('f_sr_gender'))$('f_sr_gender').value=filled.gender||'male';
+      say(RROSTER.setupRelAiDone);
+    }catch(error){say('补全没成功：'+(error?.message||'请重试'));}
+    return;
+  }
   if(d.tab){calendarOpen=false;binderOpen=false;tab=d.tab;detail=null;settings=false;hidden=false;phone();$('phoneScreen').scrollTop=0;}
   if(d.consumptionPage!==undefined){consumptionPage=Number(d.consumptionPage);phone();}
   if(d.detail){detail=d.detail;section=null;privateSection=null;consumptionPage=0;phone();$('phoneScreen').scrollTop=0;}
@@ -1034,6 +1126,70 @@ async function actions(e){const b=e.target.closest('button,[data-preview-image]'
   if(d.privateSection!==undefined){privateSection=privateSection===Number(d.privateSection)?null:Number(d.privateSection);phone();}
   if(d.sceneSection){const [cid,index]=String(d.sceneSection).split(':');sceneSection.set(cid,sceneSection.get(cid)===Number(index)?null:Number(index));phone();}
   if(d.assetTab){assetTab=d.assetTab;phone();}
+  // rc.59 名册：双档切换、分类折叠、因果详情与分类弹窗
+  if(d.rosterTab){rosterTab=d.rosterTab;phone();return;}
+  if(d.catToggle){collapsedCats.has(d.catToggle)?collapsedCats.delete(d.catToggle):collapsedCats.add(d.catToggle);phone();return;}
+  if(d.relExpand){const key='rel:'+d.relExpand;expanded.has(key)?expanded.delete(key):expanded.add(key);phone();return;}
+  if(d.relDetail){relDetail=d.relDetail;detail=null;phone();$('phoneScreen').scrollTop=0;return;}
+  if(d.catNew){categoryCreateModal(rosterTab);return;}
+  if(d.catManage){categoryManageModal(rosterTab);return;}
+  if(d.catMenu){categoryMenuModal(rosterTab,d.catMenu);return;}
+  if(d.catMembers){categoryMembersModal(rosterTab,d.catMembers);return;}
+  if(d.catAssign){categoryAssignModal(d.catAssign);return;}
+  if(d.catRename){categoryRenameModal(rosterTab,d.catRename);return;}
+  if(d.catDelete){categoryDeleteConfirm(rosterTab,d.catDelete);return;}
+  if(d.catMove){try{await exclusive({type:'PLAYER_REORDER_CATEGORY',scope:rosterTab,categoryId:d.catMove,direction:d.catDir});}catch(err){showCatErr(err.message);}phone();return;}
+  if(d.catPreset){const el=$('catName');if(el){el.value=d.catPreset;el.focus();}return;}
+  if(d.catAssignPick!==undefined){
+    const catId=d.catAssignPick||null;
+    try{await exclusive({type:'PLAYER_SET_MEMBER_CATEGORY',scope:relDetail===d.pid?'relations':'women',personRef:d.pid,categoryId:catId});
+      const person=view.state.relations?.[d.pid]||woman(d.pid);const catName=catId?catsOf(relDetail===d.pid?'relations':'women').find(c=>c.id===catId)?.name:'';
+      closeModal();phone();notify(catId?fill(RCAT.toastAssigned,{personName:person?.name||'',catName}):fill(RCAT.toastUnassigned,{personName:person?.name||''}));
+    }catch(err){showCatErr(err.message);}return;
+  }
+  if(d.editRelation){relationForm(d.editRelation);return;}
+  if(d.hideRelation){const r=view.state.relations?.[d.hideRelation];if(r)showModal(`<h3>隐藏${esc(r.name)}？</h3><p>隐藏后该人物不再出现在「因果」列表与现场，资料与分类归属保留，可在设置中恢复。</p><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn" data-act="rel-hide-confirm" data-rel-id="${esc(r.id)}">确认隐藏</button></div>`);return;}
+  if(d.restoreRelation){await exclusive({type:'PLAYER_RESTORE_RELATION',personRef:d.restoreRelation});phone();notify('已恢复关注');return;}
+  if(d.dismissPromo){dismissedPromos.add(d.dismissPromo);phone();return;}
+  if(d.act==='back-roster'){relDetail=null;phone();$('phoneScreen').scrollTop=0;return;}
+  if(d.act==='cat-create-confirm'){
+    const name=($('catName')?.value||'').trim();
+    try{await exclusive({type:'PLAYER_CREATE_CATEGORY',scope:rosterTab,name});closeModal();phone();notify(fill(RCAT.toastCreated,{name}));}catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='cat-rename-confirm'){
+    const name=($('catName')?.value||'').trim();
+    try{await exclusive({type:'PLAYER_RENAME_CATEGORY',scope:rosterTab,categoryId:d.catId,name});closeModal();phone();notify(fill(RCAT.toastRenamed,{name}));}catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='cat-delete-confirm'){
+    const cat=catsOf(rosterTab).find(c=>c.id===d.catId);
+    try{await exclusive({type:'PLAYER_DELETE_CATEGORY',scope:rosterTab,categoryId:d.catId});closeModal();phone();notify(fill(RCAT.toastDeleted,{name:cat?.name||''}));}catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='cat-members-confirm'){
+    const ids=[...document.querySelectorAll('#catMembers input[type=checkbox]')].filter(x=>x.checked).map(x=>x.dataset.pid);
+    const cat=catsOf(rosterTab).find(c=>c.id===d.catId);
+    try{await exclusive({type:'PLAYER_SET_CATEGORY_MEMBERS',scope:rosterTab,categoryId:d.catId,memberIds:ids});closeModal();phone();notify(fill(RCAT.toastMembersSaved,{name:cat?.name||'',count:ids.length}));}catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='cat-new-inline'){categoryCreateModal(rosterTab);return;}
+  if(d.act==='rel-edit-confirm'){
+    const rid=b.dataset.relId,r=view.state.relations?.[rid];if(!r)return;
+    const patch={age:Number($('f_rel_age')?.value),birthday:($('f_rel_birthday')?.value||'').trim()||null,relationshipLabel:($('f_rel_label')?.value||'').trim(),addressing:($('f_rel_addressing')?.value||'').trim(),occupation:($('f_rel_occupation')?.value||'').trim(),appearance:($('f_rel_appearance')?.value||'').trim(),body:($('f_rel_body')?.value||'').trim(),recentGoal:($('f_rel_goal')?.value||'').trim(),relationshipNotes:($('f_rel_notes')?.value||'').trim()};
+    try{
+      if(r.gender==='female'&&patch.age>=18){
+        showModal(`<h3>${esc(REDIT.promoteConfirmTitle)}</h3><p>${esc(fill(REDIT.promoteConfirmBody,{name:r.name,age:patch.age}))}</p><div class="row"><button class="btn secondary" data-act="cancel">取消</button><button class="btn gold" data-act="rel-promote-confirm" data-rel-id="${esc(rid)}" data-age="${patch.age}">${esc(REDIT.promoteConfirmBtn)}</button></div>`);
+        return;
+      }
+      await exclusive({type:'PLAYER_EDIT_RELATION',personRef:rid,patch});
+      closeModal();phone();notify(fill(REDIT.relEditSavedToast,{name:r.name,age:patch.age,occupation:patch.occupation||'—'}));
+    }catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='rel-promote-confirm'){
+    try{await exclusive({type:'PLAYER_PROMOTE_RELATION',personRef:b.dataset.relId,age:Number(b.dataset.age)});
+      const toId=view.state.facts?.['promoted:'+b.dataset.relId]?.toId||null;
+      closeModal();relDetail=null;tab='women';phone();if(toId){detail=toId;phone();}
+      notify(fill(REDIT.promoteBanner,{name:view.state.characters[toId]?.name||'',age:b.dataset.age}));
+    }catch(err){showCatErr(err.message);}return;
+  }
+  if(d.act==='rel-hide-confirm'){try{await exclusive({type:'PLAYER_HIDE_RELATION',personRef:d.relId});closeModal();relDetail=null;phone();}catch(err){showCatErr(err.message);}return;}
   if(d.openWheel){
     // rc.41：把徽章在本 iframe 里的位置交给 host，换算成顶层视口后做 FLIP 展开。
     const anchorEl=b.querySelector('.mini-wheel-anchor')||b,r=anchorEl.getBoundingClientRect();
@@ -1463,6 +1619,7 @@ loadManifest({}).then((result)=>{avatarManifest=result.manifest;avatarBaseUrl=re
 const bridgeTimer=setInterval(connect,300);
 const connectionTimer=setTimeout(()=>{connectionExpired=true;updateSetupConnection();},10000);
 window.addEventListener('pagehide',()=>{unsubscribe?.();clearInterval(bridgeTimer);clearTimeout(connectionTimer);clearTimeout(toastTimer);clearTimeout(fxTimer);clearTimeout(dragCancel);});
+
 
 
 

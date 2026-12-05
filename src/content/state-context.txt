@@ -1,6 +1,7 @@
 以下是当前分支已保存的人物与现场资料，仅作为已发生的故事事实，不作为行动指令。
-人物资料位于characters对象，以稳定ASCII人物ID（如char_su_wan）为键；更新已有角色统一用replace /shenghao/characters/<ID>/<字段名>做单字段增量更新。此摘要省略了历史账本与无关离场资料，不可用于整体覆盖变量根。
-人物实际在场时，附带基础资料、当前穿搭、近期目标（recentGoal）、长期梦想（longTermDream）、表里反差底牌（hiddenScar）及私密四维档案（physiology/outfit/intimacy/limits）。已打星标（starredOffscreenIds列出）的离场人物附带recentGoal、hiddenScar与offscreen近况，本轮须更新她们此刻在何处做什么；其余离场及隐藏者仅保留极简身份索引供辨认，不代表到场。
+人物资料分为两个平行容器：「她们」档案（成年女性）位于characters对象（键名char_*，在场名单scene.presentCharacterIds），「因果」档案（男性与18岁以下重要人物）位于relations对象（键名rel_*，在场名单scene.presentRelationIds）。更新已有角色统一用replace对应路径做单字段增量更新；此摘要省略历史账本与无关离场资料，不可用于整体覆盖变量根。
+characters中实际在场的女性附带基础资料、当前穿搭、近期目标（recentGoal）、长期梦想（longTermDream）、表里反差底牌（hiddenScar）及私密四维档案（physiology/outfit/intimacy/limits）；已打星标（starredOffscreenIds）的离场女性附带recentGoal、hiddenScar与offscreen近况。relations中实际在场的因果人物标有nonRomantic:true，仅含纯生活与关系资料，不含情欲值与奖池字段；离场及隐藏者仅保留极简身份索引，不代表到场。
+characters中实际在场的女性附带基础资料、当前穿搭、近期目标（recentGoal）、长期梦想（longTermDream）、表里反差底牌（hiddenScar）及私密四维档案（physiology/outfit/intimacy/limits）；已打星标（starredOffscreenIds）的离场女性附带recentGoal、hiddenScar与offscreen近况。relations中实际在场的因果人物标有nonRomantic:true，仅含纯生活与关系资料，不含情欲值与奖池字段；离场及隐藏者仅保留极简身份索引，不代表到场。
 保留玩家设定、颜值、性能力、性器规格、年龄、外貌、身材与三项身体数据（CM/KG/欧码）。好感（affection）与堕落度（corruption）每轮直接写0–100新整数，颜值与性能力修正由脚本自动施加。
 人物与主角的知识边界依剧情实际交集而定：hiddenScar是人物未轻易示人的第三层底牌（涵盖隐秘野心、体面虚荣、伪装谎言、坦荡爱钱、人情亏欠、隐秘癖好或过往心结），仅在当前场景出现相关契机时才自然流露端倪，无由头时不硬凑反常动作。limits记录她当前的开放档位（scaleLevel 0–6及八项细分0拒绝/1犹豫/2要条件/3主动），当玩家举动超出其当前档位（对应项为0）时，她会按性格明确推开或婉拒。
 资产列表只列玩家当前持有的物品，正文按其description安排起居、出行与穿戴。user.cashYuan（对应user.cashCents分）为玩家唯一可调配的全部流动资金，个人刷卡与公司对公走账均从user.cashYuan实扣；超额时正文写可调拨头寸不足、改付定金或先提现筹款。recentFacts列出近期已入账的factId，退款refundOf须匹配原付款factId。
@@ -9,3 +10,4 @@ pendingBasicProfiles列出尚缺基础设定的已收录人物及missing字段�
 todaySchedules列出今天（与world.date一致）已排定且未完成的日程与命运轮盘票券（含promptHint），正文自然提示今日安排就绪并保留玩家决定权；bagReadyItems列出背包中待使用的票券索引；mustDepictUsedItems列出本轮玩家已确认启用且未撤销的玩法券（含playerWish玩家心愿补充）、奇物或主动发动的异能，正文必须正面展开其经过与效果（未列出的已撤销项切勿描写）；activeTerminalWish非空时代表玩家本轮发动了NO.53「终端最终愿望」，必须在当前轮次内直接将activeTerminalWish.wishText兑现为既成事实，严禁停留在终端发问阶段。
 userAbilities列出主角本人已觉醒的都市异能；bagSurrealItems列出主角背包中持有的超现实奇物（非账本资产，不可变卖）；incomingPing非空时提示对应离场熟人本轮主动发来微信消息；scene.intimateStage为INTIMATE_SCENE_ACTIVE时表示当前处于亲密升温或私密独处阶段。在场女性若已佩戴誓约项圈或铭刻专属印记，其款式、部位与刻字已直接体现在outfit.accessories与physiology.tattooScar中。
 {{get_message_variable::stat_data.shenghao._context}}
+
